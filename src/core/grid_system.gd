@@ -228,6 +228,14 @@ static func is_enemy_in_well(state: BattleState, enemy: Dictionary) -> bool:
 	return false
 
 
+static func is_enemy_in_tile_kind(state: BattleState, enemy: Dictionary, tile_kind: String) -> bool:
+	for idx: int in enemy_footprint(state, enemy):
+		var te: Dictionary = state.tile_effects[idx]
+		if str(te.get("kind", "")) == tile_kind:
+			return true
+	return false
+
+
 static func place_tile(state: BattleState, tile_idx: int, tile_id: String, turns: int, engine: Variant, from_player: bool = true) -> void:
 	if tile_idx < 0 or tile_idx >= state.grid_size:
 		return
@@ -292,6 +300,11 @@ static func place_tile(state: BattleState, tile_idx: int, tile_id: String, turns
 		existing["tier"] = 2
 		state.logs.append("TILE_UPGRADE %d accel_rail->hyper_rail" % tile_idx)
 		state.push_visual_event({ "type": "tile_place", "tile": tile_idx, "tile_id": "accel_rail", "upgraded": true })
+		return
+	if ex_kind == "emp_field" and tile_id == "emp_field":
+		existing["turns"] = maxi(int(existing.get("turns", 1)), effective_turns)
+		state.logs.append("TILE_REFRESH %d emp_field" % tile_idx)
+		state.push_visual_event({ "type": "tile_place", "tile": tile_idx, "tile_id": "emp_field", "upgraded": false })
 		return
 	if tile_id == "singularity_well" and (ex_kind == "gravity_well" or ex_kind == "singularity_well"):
 		var s2: Dictionary = _make_tile_entry(state, "singularity_well", maxi(3, effective_turns), 2)
@@ -690,6 +703,8 @@ static func get_danger_tiles(state: BattleState) -> Array[int]:
 	var danger: Array[int] = []
 	var seen: Dictionary[int, bool] = {}
 	for e: Dictionary in state.get_alive_enemies():
+		if bool(e.get("planned_pursuit", false)):
+			continue
 		var def: Dictionary = state.gd.get_enemy(str(e.get("enemy_id", ""))) if state.gd != null else {}
 		var actions: Array = def.get("actions", []) as Array
 		if actions.is_empty():
@@ -704,6 +719,189 @@ static func get_danger_tiles(state: BattleState) -> Array[int]:
 				danger.append(t)
 	danger.sort()
 	return danger
+
+
+# ---------------------------------------------------------------------------
+# 2D Melee Pursuit AI (crosses midline x=0..2, respects footprint & gravity_well)
+# ---------------------------------------------------------------------------
+
+static func get_enemy_pursuit_steps(state: BattleState, enemy: Dictionary, act: Dictionary) -> int:
+	if act.has("pursuit_steps"):
+		return maxi(0, int(roundf(float(act.get("pursuit_steps", 0)))))
+	var edef: Dictionary = state.gd.get_enemy(str(enemy.get("enemy_id", ""))) if state.gd != null else {}
+	return maxi(0, int(roundf(float(edef.get("pursuit_steps", 0)))))
+
+
+static func get_enemy_pursuit_shield(state: BattleState, enemy: Dictionary, act: Dictionary) -> int:
+	if act.has("pursuit_shield"):
+		return maxi(0, int(roundf(float(act.get("pursuit_shield", 0)))))
+	var edef: Dictionary = state.gd.get_enemy(str(enemy.get("enemy_id", ""))) if state.gd != null else {}
+	return maxi(0, int(roundf(float(edef.get("pursuit_shield", 0)))))
+
+
+static func _origin_dist_to_tile(state: BattleState, origin: int, size_tiles: int, target_tile: int) -> int:
+	var best: int = 999
+	for ft: int in footprint_at(state, origin, size_tiles):
+		best = mini(best, manhattan(state, ft, target_tile))
+	return best
+
+
+static func _origin_hazard_score(state: BattleState, origin: int, size_tiles: int) -> int:
+	var pen: int = 0
+	for ft: int in footprint_at(state, origin, size_tiles):
+		var tk: String = str(state.tile_effects[ft].get("kind", ""))
+		if tk == "fire" or tk == "lava" or tk == "gravity_well" or tk == "singularity_well" or tk == "emp_field":
+			pen += 1
+	return pen
+
+
+## Computes up to `max_steps` origin tiles along the 2D shortest path toward `state.player_tile`.
+## Allows crossing the midline into x=0..2 and respects 2-wide Boss same-row footprints.
+static func compute_pursuit_path(state: BattleState, enemy: Dictionary, max_steps: int) -> Array[int]:
+	var out: Array[int] = []
+	if max_steps <= 0 or is_enemy_rooted(state, enemy):
+		return out
+	var start: int = int(enemy.get("tile", -1))
+	if not is_valid_tile(state, start):
+		return out
+	var sz: int = maxi(1, int(enemy.get("size_tiles", 1)))
+	var uid: int = int(enemy.get("uid", -1))
+	var ptile: int = state.player_tile
+	var start_dist: int = _origin_dist_to_tile(state, start, sz, ptile)
+	if start_dist <= 1:
+		return out
+
+	var dist_bfs: Dictionary[int, int] = { start: 0 }
+	var parent: Dictionary[int, int] = {}
+	var queue: Array[int] = [start]
+	var q_head: int = 0
+
+	var best_goal: int = start
+	var best_pdist: int = start_dist
+	var best_steps: int = 0
+	var best_row_diff: int = absi(xy_of(state, start).y - xy_of(state, ptile).y)
+	var best_haz: int = _origin_hazard_score(state, start, sz)
+
+	while q_head < queue.size():
+		var cur: int = queue[q_head]
+		q_head += 1
+		var cur_d: int = dist_bfs[cur]
+		for d: Vector2i in DIRS4:
+			var nxt: int = step(state, cur, d)
+			if nxt < 0 or dist_bfs.has(nxt):
+				continue
+			if not can_place_footprint(state, nxt, sz, "enemy", uid):
+				continue
+			dist_bfs[nxt] = cur_d + 1
+			parent[nxt] = cur
+			queue.append(nxt)
+
+			var pd: int = _origin_dist_to_tile(state, nxt, sz, ptile)
+			var rd: int = absi(xy_of(state, nxt).y - xy_of(state, ptile).y)
+			var hz: int = _origin_hazard_score(state, nxt, sz)
+			var better: bool = false
+			if pd < best_pdist:
+				better = true
+			elif pd == best_pdist:
+				if cur_d + 1 < best_steps:
+					better = true
+				elif cur_d + 1 == best_steps:
+					if rd < best_row_diff:
+						better = true
+					elif rd == best_row_diff and hz < best_haz:
+						better = true
+			if better:
+				best_goal = nxt
+				best_pdist = pd
+				best_steps = cur_d + 1
+				best_row_diff = rd
+				best_haz = hz
+
+	if best_goal == start:
+		return out
+
+	var full_path: Array[int] = []
+	var node: int = best_goal
+	while node != start and parent.has(node):
+		full_path.append(node)
+		node = parent[node]
+	full_path.reverse()
+
+	var take: int = mini(max_steps, full_path.size())
+	for i: int in range(take):
+		out.append(full_path[i])
+	return out
+
+
+## True when an enemy's scheduled attack at turn start cannot reach player_tile and it can pursue.
+static func should_enemy_plan_pursuit(state: BattleState, enemy: Dictionary, act: Dictionary) -> bool:
+	var dmg: int = int(roundf(float(act.get("damage", 0))))
+	if dmg <= 0:
+		return false
+	var p_steps: int = get_enemy_pursuit_steps(state, enemy, act)
+	if p_steps <= 0 or is_enemy_rooted(state, enemy):
+		return false
+	var pattern: String = str(act.get("range_pattern", "self"))
+	if pattern == "self" or pattern == "" or pattern == "locked_tiles":
+		return false
+	var its: Array[int] = compute_enemy_intent_tiles(state, enemy, act)
+	if its.has(state.player_tile):
+		return false
+	return not compute_pursuit_path(state, enemy, p_steps).is_empty()
+
+
+## Executes a planned 2D pursuit step-by-step along the shortest path, respecting roots & ground tiles.
+static func execute_pursuit_move(state: BattleState, enemy: Dictionary, max_steps: int, engine: Variant) -> int:
+	if max_steps <= 0 or enemy.is_empty() or not bool(enemy.get("alive", false)):
+		return 0
+	if is_enemy_rooted(state, enemy):
+		state.logs.append("PURSUIT_ROOTED %s" % str(enemy.get("enemy_id", "")))
+		return 0
+	var path: Array[int] = compute_pursuit_path(state, enemy, max_steps)
+	if path.is_empty():
+		return 0
+	var uid: int = int(enemy.get("uid", -1))
+	var sz: int = maxi(1, int(enemy.get("size_tiles", 1)))
+	var moved: int = 0
+	for next_origin: int in path:
+		if not bool(enemy.get("alive", false)) or is_enemy_rooted(state, enemy):
+			break
+		if not can_place_footprint(state, next_origin, sz, "enemy", uid):
+			break
+		var prev_origin: int = int(enemy.get("tile", 0))
+		var prev_fp: Array[int] = footprint_at(state, prev_origin, sz)
+		enemy["tile"] = next_origin
+		moved += 1
+		var new_fp: Array[int] = footprint_at(state, next_origin, sz)
+
+		# Burning enemy pursuing still trails fire on vacated tiles
+		var statuses: Dictionary = enemy.get("statuses", {}) as Dictionary
+		if statuses.has("burn") and int((statuses["burn"] as Dictionary).get("turns", 0)) > 0:
+			for trail_t: int in prev_fp:
+				if not new_fp.has(trail_t) and state.get_entity_at_tile(trail_t).is_empty():
+					place_tile(state, trail_t, "fire", 2, engine, false)
+
+		# Trigger ground entry effects on newly entered tiles
+		var hit_well: bool = false
+		for nt: int in new_fp:
+			if prev_fp.has(nt):
+				continue
+			var nte: Dictionary = state.tile_effects[nt]
+			var ntk: String = str(nte.get("kind", ""))
+			if ntk == "fire" or ntk == "lava" or bool(nte.get("molten_cage", false)):
+				var fd: int = int(nte.get("dot_dmg", 400))
+				if bool(nte.get("molten_cage", false)):
+					fd = maxi(fd, int(nte.get("fire_dot_dmg", 400))) + int(nte.get("cage_bonus_dmg", 0))
+				if engine != null:
+					engine.call("deal_direct_damage_to_enemy", uid, fd, true, "tile_entry_fire")
+			if ntk == "gravity_well" or ntk == "singularity_well":
+				var wd: int = 400 if ntk == "singularity_well" else 200
+				if engine != null:
+					engine.call("deal_direct_damage_to_enemy", uid, wd, true, "well_entry")
+				hit_well = true
+		if hit_well:
+			break
+	return moved
 
 
 

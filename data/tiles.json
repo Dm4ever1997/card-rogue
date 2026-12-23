@@ -79,6 +79,18 @@
       "anchor": false,
       "same_upgrade_to": "accel_rail",
       "desc": "单位被推/拉踏上时同向额外滑行 1 格（叠放升为超导弹射轨：+2 格并附加 300 伤）。"
+    },
+    {
+      "id": "emp_field",
+      "name": "干扰场",
+      "element": "universal",
+      "default_turns": 2,
+      "dot_dmg": 0,
+      "ep_penalty": 1,
+      "vuln_pct": 20,
+      "anchor": false,
+      "same_upgrade_to": "emp_field",
+      "desc": "我方回合初站立其上 EP -1（至少保留 1 EP）且本回合受击易伤 +20%；敌人站立其上同样受击易伤 +20%。"
     }
   ],
   "obstacles": [

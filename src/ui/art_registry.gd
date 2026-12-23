@@ -34,6 +34,11 @@ const FRAME_SOCKETS: Dictionary = {
 	},
 }
 
+const CARD_ART_ALIASES: Dictionary = {
+	"tactical_dash": "phase_blink",
+	"forward_lunge": "rocket_punch",
+}
+
 static var _tex_cache: Dictionary[String, Texture2D] = {}
 static var _frame_layout_loaded: bool = false
 static var _frame_cavities: Dictionary[String, Rect2] = {}
@@ -185,7 +190,16 @@ static func get_card_texture(card_id: String) -> Texture2D:
 	var png_tex: Texture2D = _load_tex("res://assets/art/cards/%s.png" % card_id)
 	if png_tex != null:
 		return png_tex
-	return _load_tex("res://assets/art/cards/%s.jpg" % card_id)
+	var jpg_tex: Texture2D = _load_tex("res://assets/art/cards/%s.jpg" % card_id)
+	if jpg_tex != null:
+		return jpg_tex
+	if CARD_ART_ALIASES.has(card_id):
+		var alias_id: String = str(CARD_ART_ALIASES[card_id])
+		var apng: Texture2D = _load_tex("res://assets/art/cards/%s.png" % alias_id)
+		if apng != null:
+			return apng
+		return _load_tex("res://assets/art/cards/%s.jpg" % alias_id)
+	return null
 
 
 static func get_frame_type_for_card(cdef: Dictionary) -> String:

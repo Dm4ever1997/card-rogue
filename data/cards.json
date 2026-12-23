@@ -16,6 +16,7 @@
     "shift_element",
     "dual_element_resolve",
     "move_self",
+    "move_to_tile",
     "push",
     "pull",
     "pull_to_center",
@@ -77,6 +78,29 @@
         "gravity": { "ops": [{ "op": "shield", "value": 400 }], "note": "额外 +400 盾" }
       },
       "desc": "400 伤 + 后退 1 格 + 550 盾；按主元素附加效果。"
+    },
+    {
+      "id": "forward_lunge",
+      "name": "前冲打击",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "move_self", "delta": 1 },
+        { "op": "damage", "value": 650, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "shield", "value": 300 }], "note": "突进护体 +300 盾" },
+        "thermal": { "ops": [{ "op": "apply_status", "status": "burn", "value": 300, "turns": 2, "target": "enemy" }], "note": "点燃 300×2" },
+        "gravity": { "ops": [{ "op": "pull", "value": 1, "target": "enemy" }], "note": "拉近 1 格贴身" }
+      },
+      "desc": "朝最近敌人前移 1 格再造成 650 伤（不击退）；按主元素获盾/点燃/拉近。"
     },
     {
       "id": "focus",
@@ -247,6 +271,24 @@
         { "op": "move_self", "delta": -1 }
       ],
       "desc": "通用：闪避下一次攻击，并后退 1 格。"
+    },
+    {
+      "id": "tactical_dash",
+      "name": "战术滑步",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "move_to_tile", "max_steps": 2, "forward_bonus_dmg_pct": 25 },
+        { "op": "shield", "value": 450 }
+      ],
+      "desc": "通用：选曼哈顿距离 1~2 内任意空位移动并获 450 盾；若向敌前压，本回合下张攻击牌 +25% 伤。"
     },
     {
       "id": "insulation_tape",

@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "shared_base_cards": ["pulse", "pulse", "backdraft", "backdraft", "hard_shell", "phase_blink"],
+  "shared_base_cards": ["pulse", "forward_lunge", "backdraft", "tactical_dash", "hard_shell", "phase_blink"],
   "cores": [
     {
       "id": "furnace",
@@ -10,9 +10,9 @@
       "passive_desc": "每次铺设/重叠火、氧格或热涌/富氧星象时，过载 +10% 且本场所有点燃伤害永久 +50。",
       "starter_deck": [
         "pulse",
-        "pulse",
+        "forward_lunge",
         "backdraft",
-        "backdraft",
+        "tactical_dash",
         "hard_shell",
         "phase_blink",
         "compressed_oxygen",
@@ -29,9 +29,9 @@
       "passive_desc": "每回合首次触发撞墙/撞人时回复 1 EP + 抽 1 张牌；所有碰撞伤害 +200。",
       "starter_deck": [
         "pulse",
-        "pulse",
+        "forward_lunge",
         "backdraft",
-        "backdraft",
+        "tactical_dash",
         "hard_shell",
         "phase_blink",
         "force_wall_card",
@@ -48,9 +48,9 @@
       "passive_desc": "敌人每被拉动 1 格或回合初身处重力井，叠 1 层坍缩（受下次重力/真伤 +20%，上限 4 层）。",
       "starter_deck": [
         "pulse",
-        "pulse",
+        "forward_lunge",
         "backdraft",
-        "backdraft",
+        "tactical_dash",
         "hard_shell",
         "phase_blink",
         "micro_well",
@@ -67,9 +67,9 @@
       "passive_desc": "每回合首次切换主元素免费（0 EP）；每次切态使手牌随机 1 张形态牌本回合 -1 费并抽 1 张（限 2 次/回合）。",
       "starter_deck": [
         "pulse",
-        "pulse",
+        "forward_lunge",
         "backdraft",
-        "backdraft",
+        "tactical_dash",
         "hard_shell",
         "phase_blink",
         "instant_shift",

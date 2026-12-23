@@ -397,6 +397,8 @@ func _extract_stat_strip(cdef: Dictionary) -> String:
 		elif op_n == "move_self":
 			var d: int = int(roundf(float(od.get("delta", 0))))
 			parts.append("%s%d" % ["退" if d < 0 else "进", absi(d)])
+		elif op_n == "move_to_tile":
+			parts.append("移≤%d" % int(roundf(float(od.get("max_steps", 2)))))
 		elif op_n == "draw":
 			parts.append("抽%d" % int(roundf(float(od.get("value", 1)))))
 		elif op_n == "add_overload":
@@ -445,6 +447,17 @@ func _get_disable_reason(ci: CardInstance, cdef: Dictionary, engine: BattleEngin
 					break
 			if not any_empty:
 				return "无空格"
+		elif tgt_kind == "move_tile":
+			var anchor_st: Dictionary = st.player_statuses.get("anchor_self", {}) as Dictionary
+			if int(anchor_st.get("turns", 0)) > 0:
+				return "禁位移"
+			var any_move: bool = false
+			for t2: int in range(st.grid_size):
+				if bool(engine.can_play_card(ci.instance_id, { "tile": t2 }).get("ok", false)):
+					any_move = true
+					break
+			if not any_move:
+				return "无空位"
 	return ""
 
 
@@ -452,6 +465,8 @@ func _infer_target_kind(cdef: Dictionary) -> String:
 	for op_raw: Variant in (cdef.get("ops", []) as Array):
 		var od: Dictionary = op_raw as Dictionary
 		var op_n: String = str(od.get("op", ""))
+		if op_n == "move_to_tile":
+			return "move_tile"
 		if op_n == "spawn_obstacle":
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":

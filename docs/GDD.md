@@ -59,6 +59,7 @@
 | D-008 | 2026-12-22 | 开局 4 选 1 初始核心芯片（自带被动 + 10 张起手牌），所有战斗内回血卡强制 `exhaust: true` | 白板起手；无限可用回血卡 | 开局 1 分钟建立流派手感与复玩差异；杜绝留残血怪无限拖回合奶满 | [run-and-builds](features/run-and-builds/design.md), [combat-pipeline](features/combat-pipeline/design.md) |
 | D-009 | 2026-12-22 | 基于首轮 1,400 场无头模拟结果，将玩家基础生命回调至 `6500`、抬升敌人攻防曲线、修正重力井内已锚定目标被重复拉拽无限触发超重弹珠的漏洞并设坍缩上限 4 层、降低 `instant_shift` 过载至 10% | 保持 `10000` 血量与旧锚定逻辑 | 首轮基线显示整体偏松、`singularity` 无限触发超重弹珠、`phase_prism` 过载误自爆 | [combat-pipeline](features/combat-pipeline/design.md), [environment-tactics](features/environment-tactics/design.md), [run-and-builds](features/run-and-builds/design.md) |
 | D-010 | 2026-12-23 | 战场升级为 2D 6×3（左 3×3 我方 / 右 3×3 敌方，`tile = y×6+x`），四方向位移 + `pull_to_center`，40° 俯视背景逐图标定透视网格，顶部信息栏承担常驻血条/意图 | 维持 1D 6 格横排；单张通用网格不随背景标定 | 横排 6 格纵深不足、遮挡与站位决策单薄；纵深排位让躲红框/聚怪/友伤更有空间 | [environment-tactics](features/environment-tactics/design.md), [combat-pipeline](features/combat-pipeline/design.md), [CHANGELOG](CHANGELOG-2026-12-23-2d-grid.md) |
+| D-011 | 2026-12-23 | 建立全局 UI Z-Index 分层表（舞台 0..10 / HUD 20..35 / VFX 45 / 悬停 55 / 模态 80..100）、敌人逐名串行演播、近战 2D 越线追击 AI、`emp_field` 干扰场与 `move_to_tile` 双向换位卡池 | 敌人同步瞬间结算；近战原地挥空；仅靠后退牌 | 修复结算穿层与悬停黑框、杜绝主角后退无敌、迫使玩家主动换位并形成进退闭环 | [combat-pipeline](features/combat-pipeline/design.md), [environment-tactics](features/environment-tactics/design.md) |
 
 ## Open questions
 - **Assumptions to confirm:**
@@ -74,3 +75,4 @@
 **0.1 (2026-12-22):** 首版定稿，完成 5 份核心机制 design.md 与 D-001~D-008 决策记录。
 **0.2 (2026-12-22):** 首轮平衡校准（D-009），同步调整基础血量、重力井锚定颤伤与 10 种敌人数值。
 **0.3 (2026-12-23):** 2D 6×3 透视战场重构（D-010），见 [CHANGELOG-2026-12-23-2d-grid](CHANGELOG-2026-12-23-2d-grid.md)。
+**0.4 (2026-12-23):** 2D 战场两批升级（D-011）：全局 UI Z-Index 分层、敌人逐名串行演播、近战 2D 追击 AI、`emp_field` 干扰场与 `move_to_tile` / `tactical_dash` / `forward_lunge` 双向位移闭环。

@@ -252,24 +252,32 @@ func get_tooltip_data(state: BattleState) -> Dictionary:
 	var ff_line: String = "误伤友军：否"
 	if not acts.is_empty():
 		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
-		intent_line = "下回合：%s" % str(act.get("name", "行动"))
-		var admg: int = int(roundf(float(act.get("damage", 0))))
-		if admg > 0:
-			admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
-			if (e.get("statuses", {}) as Dictionary).has("weaken"):
-				admg = int(floor(float(admg * 70) / 100.0))
-			if state.in_overdrive:
-				admg = int(floor(float(admg * 200) / 100.0))
-			intent_line += "（%d 伤）" % admg
-		var ash: int = int(roundf(float(act.get("self_shield", 0))))
-		if ash > 0:
-			intent_line += "（+%d 盾）" % ash
-		var pattern: String = str(act.get("range_pattern", "self"))
-		var hit_tiles: Array[int] = GridSystem.compute_enemy_intent_tiles(state, e, act)
-		range_line = "攻击范围：%s" % range_pattern_cn(pattern)
-		if not hit_tiles.is_empty():
-			range_line += " · %d 格%s" % [hit_tiles.size(), "（命中玩家！）" if hit_tiles.has(state.player_tile) else ""]
-		ff_line = "误伤友军：%s" % ("是" if bool(act.get("friendly_fire", false)) else "否")
+		if bool(e.get("planned_pursuit", false)):
+			var p_steps: int = int(e.get("planned_pursuit_steps", 1))
+			var p_sh: int = int(e.get("planned_pursuit_shield", 0))
+			var p_dest: int = int(e.get("planned_pursuit_dest", -1))
+			intent_line = "下回合：前压追击（前移 %d 格%s）" % [p_steps, (" +%d 盾" % p_sh) if p_sh > 0 else ""]
+			range_line = "追击落点：(%d, %d) · 下回合近身攻击" % [state.tile_x(p_dest), state.tile_y(p_dest)] if p_dest >= 0 else "攻击范围：前压追击"
+			ff_line = "误伤友军：否"
+		else:
+			intent_line = "下回合：%s" % str(act.get("name", "行动"))
+			var admg: int = int(roundf(float(act.get("damage", 0))))
+			if admg > 0:
+				admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
+				if (e.get("statuses", {}) as Dictionary).has("weaken"):
+					admg = int(floor(float(admg * 70) / 100.0))
+				if state.in_overdrive:
+					admg = int(floor(float(admg * 200) / 100.0))
+				intent_line += "（%d 伤）" % admg
+			var ash: int = int(roundf(float(act.get("self_shield", 0))))
+			if ash > 0:
+				intent_line += "（+%d 盾）" % ash
+			var pattern: String = str(act.get("range_pattern", "self"))
+			var hit_tiles: Array[int] = GridSystem.compute_enemy_intent_tiles(state, e, act)
+			range_line = "攻击范围：%s" % range_pattern_cn(pattern)
+			if not hit_tiles.is_empty():
+				range_line += " · %d 格%s" % [hit_tiles.size(), "（命中玩家！）" if hit_tiles.has(state.player_tile) else ""]
+			ff_line = "误伤友军：%s" % ("是" if bool(act.get("friendly_fire", false)) else "否")
 	var etile: int = int(e.get("tile", 0))
 	var pos_line: String = "站位 (%d, %d) · %s%s" % [
 		state.tile_x(etile), state.tile_y(etile), ["后排", "中排", "前排"][clampi(state.tile_y(etile), 0, 2)],
@@ -571,26 +579,31 @@ func sync_enemy(state: BattleState, e: Dictionary) -> void:
 	var edef: Dictionary = state.gd.get_enemy(unit_def_id)
 	var acts: Array = edef.get("actions", []) as Array
 	if not acts.is_empty():
-		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
-		var admg: int = int(roundf(float(act.get("damage", 0))))
-		var ash: int = int(roundf(float(act.get("self_shield", 0))))
-		if admg > 0:
-			admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
-			if _weaken:
-				admg = int(floor(float(admg * 70) / 100.0))
-			if state.in_overdrive:
-				admg = int(floor(float(admg * 200) / 100.0))
-			_intent_kind = "attack_ff" if bool(act.get("friendly_fire", false)) else "attack"
-			_intent_value = str(admg)
-			_intent_col = Color("#FF5A52")
-		elif ash > 0:
-			_intent_kind = "shield"
-			_intent_value = "+%d" % ash
-			_intent_col = UiTheme.COL_KINETIC
-		else:
+		if bool(e.get("planned_pursuit", false)):
 			_intent_kind = "skill"
-			_intent_value = str(act.get("name", "技")).left(2)
+			_intent_value = "追%d" % int(e.get("planned_pursuit_steps", 1))
 			_intent_col = UiTheme.COL_GOLD
+		else:
+			var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+			var admg: int = int(roundf(float(act.get("damage", 0))))
+			var ash: int = int(roundf(float(act.get("self_shield", 0))))
+			if admg > 0:
+				admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
+				if _weaken:
+					admg = int(floor(float(admg * 70) / 100.0))
+				if state.in_overdrive:
+					admg = int(floor(float(admg * 200) / 100.0))
+				_intent_kind = "attack_ff" if bool(act.get("friendly_fire", false)) else "attack"
+				_intent_value = str(admg)
+				_intent_col = Color("#FF5A52")
+			elif ash > 0:
+				_intent_kind = "shield"
+				_intent_value = "+%d" % ash
+				_intent_col = UiTheme.COL_KINETIC
+			else:
+				_intent_kind = "skill"
+				_intent_value = str(act.get("name", "技")).left(2)
+				_intent_col = UiTheme.COL_GOLD
 		_intent_crest.visible = not hud_hidden
 	else:
 		_intent_kind = ""

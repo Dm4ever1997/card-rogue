@@ -27,6 +27,9 @@ func _initialize() -> void:
 		"test_visual_events_feed",
 		"test_2d_grid_and_center_pull",
 		"test_enemy_turn_event_boundaries",
+		"test_melee_pursuit_ai_and_wall_corner",
+		"test_emp_field_and_enemy_residual_terrain",
+		"test_move_to_tile_and_forward_lunge",
 	]
 	for t: String in tests:
 		if call(t) != true:
@@ -370,7 +373,8 @@ func test_grid_collision_and_friendly_fire() -> bool:
 	f_eng.state.enemies[0]["shield"] = 0
 	f_eng.state.enemies[0]["action_index"] = 1 # shield only
 	f_eng.state.enemies[1]["tile"] = 3
-	f_eng.state.enemies[1]["action_index"] = 0 # front_2, friendly_fire=true, dmg=600
+	f_eng.state.enemies[1]["action_index"] = 0 # front_2, friendly_fire=true, dmg=900
+	f_eng.state.enemies[1]["planned_pursuit"] = false
 	f_eng.state.obstacles[0]["alive"] = false
 	f_eng.end_turn([])
 	assert_eq(int(f_eng.state.enemies[0].get("hp", 0)), 1900, "e0 took 100 overflow from 900 friendly fire vs 800 shield")
@@ -775,4 +779,194 @@ func test_enemy_turn_event_boundaries() -> bool:
 	assert_true(has_attack, "enemy_attack emitted during enemy turn")
 	assert_true(has_eot, "eot_settlement emitted after enemy turn")
 	assert_true(has_turn_start, "turn_start emitted for next turn")
+	return true
+
+
+func test_melee_pursuit_ai_and_wall_corner() -> bool:
+	# 1. Start in range -> player retreats mid-turn -> enemy whiffs (dodged), then switches to pursuit on next turn!
+	var eng: BattleEngine = _fresh_2d_engine("z1_riot_pair", "furnace", 4101)
+	var st: BattleState = eng.state
+	st.enemies[1]["alive"] = false
+	var e0: Dictionary = st.enemies[0]
+	e0["tile"] = 9 # (3,1) front_2 covers 8(2,1), 7(1,1), 2(2,0), 14(2,2)
+	st.player_tile = 7 # in range at turn start
+	eng.refresh_enemy_turn_intents()
+	assert_eq(bool(e0.get("planned_pursuit", true)), false, "riot_unit in range plans normal attack, not pursuit")
+	assert_true(GridSystem.get_danger_tiles(st).has(7), "danger tiles include player tile 7 when attacking")
+
+	# Player retreats to wall corner x=0 (tile 6) mid-turn -> enemy misses this turn!
+	st.player_tile = 6
+	var hp_before_miss: int = st.player_hp
+	eng.drain_visual_events()
+	eng.end_turn([])
+	assert_eq(st.player_hp, hp_before_miss, "retreating mid-turn dodges committed melee attack")
+	assert_eq(st.stats_red_box_dodged, 1, "dodged counter incremented when escaping red box")
+	assert_eq(st.stats_pursuits, 0, "did not teleport into pursuit mid-turn")
+
+	# Next turn (action 0 again on turn 3, or reset action_index=0 to test turn-start pursuit immediately):
+	e0["action_index"] = 0
+	e0["shield"] = 0
+	eng.refresh_enemy_turn_intents()
+	assert_eq(bool(e0.get("planned_pursuit", false)), true, "out-of-range riot_unit switches to planned_pursuit at turn start")
+	assert_eq(GridSystem.get_danger_tiles(st).is_empty(), true, "pursuing enemy draws no fake red danger box")
+	var dest_preview: int = int(e0.get("planned_pursuit_dest", -1))
+	assert_eq(dest_preview, 8, "riot_unit plans 1-step pursuit across midline 9->8 (x=2)")
+
+	# End turn: riot_unit crosses midline into x=2, gains 250 pursuit shield, keeps action_index=0!
+	eng.end_turn([])
+	assert_eq(int(e0.get("tile", -1)), 8, "riot_unit crossed midline to tile 8 (x=2)")
+	assert_eq(int(e0.get("shield", 0)), 250, "riot_unit gained 250 pursuit shield")
+	assert_eq(st.stats_pursuits, 1, "stats_pursuits incremented")
+	assert_eq(int(e0.get("action_index", -1)), 0, "action_index held so melee attack fires next turn")
+	assert_eq(bool(e0.get("planned_pursuit", true)), false, "now in range at tile 8, next turn threatens melee attack on tile 6")
+	assert_true(GridSystem.get_danger_tiles(st).has(6), "player at wall corner tile 6 is now inside riot_unit front_2!")
+
+	# 2. gravity_well roots enemy and prevents pursuit movement
+	var r_eng: BattleEngine = _fresh_2d_engine("z1_alley_ambush", "singularity", 4102)
+	var rst: BattleState = r_eng.state
+	rst.enemies[0]["alive"] = false
+	var hound: Dictionary = rst.enemies[1]
+	hound["tile"] = 17 # (5,2), hound has pursuit_steps=2
+	rst.player_tile = 6 # (0,1)
+	GridSystem.place_tile(rst, 17, "gravity_well", 2, r_eng, false)
+	r_eng.refresh_enemy_turn_intents()
+	assert_eq(bool(hound.get("planned_pursuit", true)), false, "rooted hound cannot plan pursuit")
+	assert_eq(int(hound.get("tile", -1)), 17, "rooted hound stays at tile 17")
+
+	# 3. 2-wide boss_sweeper pursuit crosses midline respecting same-row footprint
+	var b_eng: BattleEngine = _fresh_2d_engine("z1_boss_sweeper", "furnace", 4103)
+	var bst: BattleState = b_eng.state
+	bst.enemies[1]["alive"] = false
+	var boss: Dictionary = bst.enemies[0]
+	boss["tile"] = 10 # (4,1)-(5,1), front_3 from x=4 covers x=1..3, misses x=0
+	boss["action_index"] = 0
+	bst.player_tile = 6 # (0,1)
+	b_eng.refresh_enemy_turn_intents()
+	assert_eq(bool(boss.get("planned_pursuit", false)), true, "2-wide boss plans pursuit when player at x=0")
+	b_eng.end_turn([])
+	assert_eq(int(boss.get("tile", -1)), 9, "2-wide boss advanced 1 step to 9..10")
+	assert_eq(GridSystem.enemy_footprint(bst, boss), [9, 10] as Array[int], "2-wide boss footprint stayed same-row")
+
+	# 4. Wall corner (x=0) slam deals 400 collision damage when pushed left
+	var w_eng: BattleEngine = _fresh_2d_engine("z1_steam_elite", "furnace", 4104)
+	var wst: BattleState = w_eng.state
+	wst.player_tile = 6 # (0,1) left wall
+	wst.player_shield = 0
+	var hp_pre_wall: int = wst.player_hp
+	GridSystem.displace_unit_dir(wst, "player", 0, GridSystem.DIR_LEFT, 1, w_eng)
+	assert_eq(wst.player_tile, 6, "player blocked by x=0 wall")
+	assert_eq(hp_pre_wall - wst.player_hp, 400, "x=0 wall corner collision dealt 400 dmg")
+	return true
+
+
+func test_emp_field_and_enemy_residual_terrain() -> bool:
+	# 1. raider_unit action 2 (投掷扳手) leaves emp_field on player tile; next turn EP-1 & +20% vuln
+	var eng: BattleEngine = _fresh_2d_engine("z1_alley_ambush", "furnace", 4201)
+	var st: BattleState = eng.state
+	st.enemies[1]["alive"] = false
+	var raider: Dictionary = st.enemies[0]
+	raider["action_index"] = 1 # turn 2: 投掷扳手 (global_player + emp_field 2T)
+	st.player_tile = 7
+	eng.refresh_enemy_turn_intents()
+	eng.end_turn([])
+	assert_eq(str(st.tile_effects[7].get("kind", "")), "emp_field", "raider wrench placed emp_field at player tile 7")
+	assert_eq(st.ep, st.ep_max - 1, "standing on emp_field at turn start reduced EP by 1")
+	assert_true(st.player_statuses.has("emp_vuln"), "standing on emp_field applied emp_vuln (+20%)")
+
+	# EP never drops below 1 on emp_field (anti-deadlock)
+	st.ep_max = 1
+	GridSystem.place_tile(st, st.player_tile, "emp_field", 2, eng, false)
+	st.enemies[0]["action_index"] = 1
+	eng.end_turn([])
+	assert_eq(st.ep, 1, "emp_field keeps player EP >= 1 to prevent deadlock")
+
+	# Player takes +20% damage from enemy attack while emp_vuln is active
+	var v_eng: BattleEngine = _fresh_2d_engine("z1_riot_pair", "furnace", 4202)
+	var vst: BattleState = v_eng.state
+	vst.enemies[1]["alive"] = false
+	vst.enemies[0]["tile"] = 8
+	vst.enemies[0]["action_index"] = 0 # 900 dmg
+	vst.player_tile = 7
+	vst.player_shield = 0
+	vst.player_statuses["emp_vuln"] = { "value": 20, "turns": 1 }
+	v_eng.refresh_enemy_turn_intents()
+	var hp_pre_emp_hit: int = vst.player_hp
+	v_eng.end_turn([])
+	# 900 * 1.2 = 1080
+	assert_eq(hp_pre_emp_hit - vst.player_hp, 1080, "emp_vuln increased incoming enemy attack 900 -> 1080 (+20%)")
+
+	# 2. Bidirectional: enemy standing on emp_field takes +20% damage!
+	var b_eng: BattleEngine = _fresh_2d_engine("z1_riot_pair", "furnace", 4203)
+	var bst: BattleState = b_eng.state
+	bst.enemies[1]["alive"] = false
+	var be0: Dictionary = bst.enemies[0]
+	be0["weak"] = ""
+	be0["resist"] = ""
+	be0["shield"] = 0
+	be0["hp"] = 5000
+	be0["tile"] = 9
+	GridSystem.place_tile(bst, 9, "emp_field", 2, b_eng, false)
+	b_eng.deal_calculated_damage_to_enemy(int(be0.get("uid", -1)), 1000, 0, 0, false, "universal")
+	assert_eq(int(be0.get("hp", 0)), 3800, "enemy on emp_field took 1200 (+20%) from 1000 dmg")
+
+	# 3. steam_walker (喷涌蒸汽) leaves fire (2T) at target/player tile
+	var sw_eng: BattleEngine = _fresh_2d_engine("z1_steam_elite", "furnace", 4204)
+	var swst: BattleState = sw_eng.state
+	swst.enemies[1]["alive"] = false
+	swst.enemies[0]["tile"] = 9
+	swst.enemies[0]["action_index"] = 0 # 喷涌蒸汽 front_3 + fire
+	swst.player_tile = 7
+	sw_eng.refresh_enemy_turn_intents()
+	sw_eng.end_turn([])
+	assert_eq(str(swst.tile_effects[7].get("kind", "")), "fire", "steam_walker spray placed fire at player tile 7")
+	return true
+
+
+func test_move_to_tile_and_forward_lunge() -> bool:
+	# 1. tactical_dash (move_to_tile): accepts 1..2 Manhattan empty tiles, rejects >2 / occupied, forward bonus +25%
+	var eng: BattleEngine = _fresh_2d_engine("z1_riot_pair", "catapult", 4301)
+	var st: BattleState = eng.state
+	st.enemies[1]["alive"] = false
+	var e0: Dictionary = st.enemies[0]
+	e0["tile"] = 10 # (4,1)
+	e0["weak"] = ""
+	e0["resist"] = ""
+	e0["shield"] = 0
+	e0["hp"] = 5000
+	st.player_tile = 7 # (1,1), distance to 10 is 3
+	st.player_shield = 0
+	st.ep = 4
+	var td: CardInstance = _make_hand_card(eng, "tactical_dash")
+	assert_eq(bool(eng.can_play_card(td.instance_id, { "tile": 10 }).get("ok", false)), false, "move_to_tile rejects occupied tile")
+	assert_eq(bool(eng.can_play_card(td.instance_id, { "tile": 5 }).get("ok", false)), false, "move_to_tile rejects Manhattan distance > 2")
+	assert_eq(bool(eng.can_play_card(td.instance_id, { "tile": 8 }).get("ok", false)), true, "move_to_tile accepts empty tile at distance 1")
+	assert_eq(bool(eng.can_play_card(td.instance_id, { "tile": 14 }).get("ok", false)), true, "move_to_tile accepts diagonal empty tile at Manhattan 2")
+
+	# Move forward from 7 (dist 3) to 9 (dist 1) -> +450 shield AND +25% next attack damage!
+	var res_td: Dictionary = eng.play_card(td.instance_id, { "tile": 9 })
+	assert_eq(bool(res_td.get("ok", false)), true, "tactical_dash played to tile 9")
+	assert_eq(st.player_tile, 9, "player moved to tile 9")
+	assert_eq(st.player_shield, 450, "tactical_dash granted 450 shield")
+	assert_eq(st.next_damage_bonus_pct, 25, "moving closer granted +25% forward advance damage bonus")
+
+	# Moving AWAY with a second tactical_dash does NOT add forward bonus
+	st.next_damage_bonus_pct = 0
+	var td2: CardInstance = _make_hand_card(eng, "tactical_dash")
+	eng.play_card(td2.instance_id, { "tile": 7 })
+	assert_eq(st.player_tile, 7, "player moved back to tile 7")
+	assert_eq(st.next_damage_bonus_pct, 0, "retreating does not grant forward bonus")
+
+	# 2. forward_lunge: steps 1 toward nearest enemy, deals 650 dmg, NO knockback, kinetic adds +300 shield
+	st.current_element = "kinetic"
+	st.player_shield = 0
+	st.ep = 4
+	e0["tile"] = 10
+	e0["hp"] = 5000
+	var fl: CardInstance = _make_hand_card(eng, "forward_lunge")
+	var res_fl: Dictionary = eng.play_card(fl.instance_id, { "enemy_uid": int(e0.get("uid", -1)) })
+	assert_eq(bool(res_fl.get("ok", false)), true, "forward_lunge plays cleanly")
+	assert_eq(st.player_tile, 8, "forward_lunge stepped player forward 7->8")
+	assert_eq(int(e0.get("tile", -1)), 10, "forward_lunge did NOT knock enemy back")
+	assert_eq(int(e0.get("hp", 0)), 4350, "forward_lunge dealt 650 base kinetic dmg")
+	assert_eq(st.player_shield, 300, "forward_lunge kinetic branch added +300 shield")
 	return true

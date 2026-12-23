@@ -82,6 +82,10 @@ static func create_battle(
 			"statuses": {},
 			"displaced_this_turn": false,
 			"locked_tiles": [] as Array[int],
+			"planned_pursuit": false,
+			"planned_pursuit_dest": -1,
+			"planned_pursuit_steps": 0,
+			"planned_pursuit_shield": 0,
 			"alive": true,
 		}
 		st.enemies.append(enemy_inst)
@@ -216,10 +220,19 @@ func start_turn() -> void:
 	for e: Dictionary in state.enemies:
 		e["displaced_this_turn"] = false
 
-	# 5. Restore EP + capacitor release
+	# 5. Restore EP + capacitor release + emp_field player DEBUFF
 	var weather: Dictionary = state.get_effective_weather_dict()
 	var ep_delta: int = int(roundf(float(weather.get("ep_delta", 0))))
-	state.ep = maxi(1, state.ep_max + ep_delta)
+	var emp_ep_penalty: int = 0
+	var p_tile_te: Dictionary = state.tile_effects[state.player_tile]
+	if str(p_tile_te.get("kind", "")) == "emp_field":
+		var emp_def: Dictionary = state.gd.get_tile("emp_field")
+		emp_ep_penalty = int(roundf(float(emp_def.get("ep_penalty", 1))))
+		var emp_vuln: int = int(roundf(float(emp_def.get("vuln_pct", 20))))
+		_add_status(state.player_statuses, "emp_vuln", emp_vuln, 1, false)
+		state.logs.append("TILE_EMP_PLAYER ep-%d vuln+%d%%" % [emp_ep_penalty, emp_vuln])
+		state.push_visual_event({ "type": "emp_debuff", "tile": state.player_tile, "ep_penalty": emp_ep_penalty, "vuln_pct": emp_vuln })
+	state.ep = maxi(1, state.ep_max + ep_delta - emp_ep_penalty)
 	if state.capacitor_turns > 0:
 		if state.capacitor_turns == 1:
 			var released: int = int(floor(float(state.capacitor_stored_ep * state.capacitor_bonus_pct) / 100.0))
@@ -241,9 +254,40 @@ func start_turn() -> void:
 		state.pending_overdrive = false
 		_trigger_overdrive()
 
+	# 8. Lock enemy turn intents (melee attack vs 2D pursuit telegraph consistency)
+	refresh_enemy_turn_intents()
+
 	_check_battle_end()
 	if state.result == "ongoing":
 		state.phase = "player"
+
+
+## Computes each alive enemy's committed turn intent (normal attack vs melee pursuit).
+## Called at turn start so telegraphs and enemy execution match strictly.
+func refresh_enemy_turn_intents() -> void:
+	for e: Dictionary in state.get_alive_enemies():
+		var edef: Dictionary = state.gd.get_enemy(str(e.get("enemy_id", "")))
+		var acts: Array = edef.get("actions", []) as Array
+		if acts.is_empty():
+			e["planned_pursuit"] = false
+			e["planned_pursuit_dest"] = -1
+			e["planned_pursuit_steps"] = 0
+			e["planned_pursuit_shield"] = 0
+			continue
+		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+		if GridSystem.should_enemy_plan_pursuit(state, e, act):
+			var p_steps: int = GridSystem.get_enemy_pursuit_steps(state, e, act)
+			var p_shield: int = GridSystem.get_enemy_pursuit_shield(state, e, act)
+			var path: Array[int] = GridSystem.compute_pursuit_path(state, e, p_steps)
+			e["planned_pursuit"] = true
+			e["planned_pursuit_steps"] = p_steps
+			e["planned_pursuit_shield"] = p_shield
+			e["planned_pursuit_dest"] = path[path.size() - 1] if not path.is_empty() else -1
+		else:
+			e["planned_pursuit"] = false
+			e["planned_pursuit_dest"] = -1
+			e["planned_pursuit_steps"] = 0
+			e["planned_pursuit_shield"] = 0
 
 
 func _settle_ground_tiles_turn_start() -> void:
@@ -517,6 +561,19 @@ func can_play_card(instance_id: int, target_info: Dictionary = {}) -> Dictionary
 			var etidx: int = int(target_info.get("tile", -1))
 			if etidx < 0 or etidx >= state.grid_size or not state.get_entity_at_tile(etidx).is_empty():
 				return { "ok": false, "reason": "tile_occupied" }
+		elif target_kind == "move_tile":
+			var anchor_st: Dictionary = state.player_statuses.get("anchor_self", {}) as Dictionary
+			if int(anchor_st.get("turns", 0)) > 0:
+				return { "ok": false, "reason": "player_anchored" }
+			var mtidx: int = int(target_info.get("tile", -1))
+			var max_st: int = _get_move_to_tile_max_steps(cdef)
+			if mtidx < 0 or mtidx >= state.grid_size:
+				return { "ok": false, "reason": "invalid_tile" }
+			if not state.get_entity_at_tile(mtidx).is_empty():
+				return { "ok": false, "reason": "tile_occupied" }
+			var mdist: int = GridSystem.manhattan(state, state.player_tile, mtidx)
+			if mdist < 1 or mdist > max_st:
+				return { "ok": false, "reason": "out_of_range" }
 	return { "ok": true, "cost": cost }
 
 
@@ -793,6 +850,40 @@ func _execute_single_op(op_dict: Dictionary, ctx: Dictionary, queue: Array[Dicti
 			var moved: int = GridSystem.displace_unit_dir(state, "player", 0, mv_dir, absi(d), self, 0, source_card)
 			if moved > 0 and state.has_module("thruster_boots"):
 				gain_player_shield(300)
+		return
+
+	if op_name == "move_to_tile":
+		var anchor_st2: Dictionary = state.player_statuses.get("anchor_self", {}) as Dictionary
+		if int(anchor_st2.get("turns", 0)) > 0:
+			state.logs.append("PLAYER_ANCHORED")
+			return
+		var dest_t: int = int(ctx.get("target_tile", -1))
+		var max_st2: int = maxi(1, int(roundf(float(op_dict.get("max_steps", 2)))))
+		if dest_t < 0 or dest_t >= state.grid_size or not state.get_entity_at_tile(dest_t).is_empty():
+			return
+		var step_d: int = GridSystem.manhattan(state, state.player_tile, dest_t)
+		if step_d < 1 or step_d > max_st2:
+			return
+		var old_pt: int = state.player_tile
+		var alive_pre: Array[Dictionary] = state.get_alive_enemies()
+		var old_min_d: int = 999
+		for ae: Dictionary in alive_pre:
+			old_min_d = mini(old_min_d, GridSystem.enemy_distance_to_tile(state, ae, old_pt))
+		state.player_tile = dest_t
+		state.logs.append("MOVE_TO_TILE %d->%d" % [old_pt, dest_t])
+		state.push_visual_event({ "type": "move", "kind": "player", "uid": 0, "from_tile": old_pt, "to_tile": dest_t })
+		if state.has_module("thruster_boots"):
+			gain_player_shield(300)
+		var fwd_pct: int = int(roundf(float(op_dict.get("forward_bonus_dmg_pct", 0))))
+		if fwd_pct > 0 and not alive_pre.is_empty():
+			var new_min_d: int = 999
+			for ae2: Dictionary in alive_pre:
+				new_min_d = mini(new_min_d, GridSystem.enemy_distance_to_tile(state, ae2, dest_t))
+			if new_min_d < old_min_d:
+				state.next_damage_bonus_pct += fwd_pct
+				state.next_damage_scope_filter = "any"
+				state.logs.append("FORWARD_ADVANCE +%d%%" % fwd_pct)
+				state.push_visual_event({ "type": "forward_bonus", "tile": dest_t, "pct": fwd_pct })
 		return
 
 	if op_name == "push" or op_name == "pull":
@@ -1090,6 +1181,11 @@ func deal_calculated_damage_to_enemy(uid: int, dmg: int, pierce_pct: int, sunder
 			sts.erase("collapse")
 			e["statuses"] = sts
 
+	# Bidirectional emp_field vulnerability (+20% damage taken while standing in emp_field)
+	if GridSystem.is_enemy_in_tile_kind(state, e, "emp_field"):
+		var emp_v: int = int(roundf(float(state.gd.get_tile("emp_field").get("vuln_pct", 20))))
+		final_dmg = int(floor(float(final_dmg * (100 + emp_v)) / 100.0))
+
 	var sh_before: int = int(e.get("shield", 0))
 	var hp_dmg: int = _subtract_enemy_shield(e, final_dmg, pierce_pct, sunder, ignore_shield)
 	var absorbed: int = maxi(0, sh_before - int(e.get("shield", 0)))
@@ -1145,6 +1241,10 @@ func deal_direct_damage_to_enemy(uid: int, dmg: int, ignore_shield: bool, _reaso
 			final_dmg = int(floor(float(final_dmg * (100 + stacks * 20)) / 100.0))
 			sts.erase("collapse")
 			e["statuses"] = sts
+
+	if GridSystem.is_enemy_in_tile_kind(state, e, "emp_field"):
+		var emp_v2: int = int(roundf(float(state.gd.get_tile("emp_field").get("vuln_pct", 20))))
+		final_dmg = int(floor(float(final_dmg * (100 + emp_v2)) / 100.0))
 
 	var sh_before: int = int(e.get("shield", 0))
 	var hp_dmg: int = _subtract_enemy_shield(e, final_dmg, 0, 0, ignore_shield)
@@ -1524,10 +1624,64 @@ func _execute_enemy_turn() -> void:
 			continue
 		var aidx: int = int(e.get("action_index", 0)) % actions.size()
 		var act: Dictionary = actions[aidx] as Dictionary
-		e["action_index"] = aidx + 1
 		state.stats_enemy_actions += 1
-
 		var from_tile: int = int(e.get("tile", 0))
+
+		# Committed 2D melee pursuit (planned at turn start when out of range): advance & gain shield,
+		# keeping action_index ready so the enemy immediately threatens melee strike next turn.
+		if bool(e.get("planned_pursuit", false)):
+			var p_steps: int = int(e.get("planned_pursuit_steps", GridSystem.get_enemy_pursuit_steps(state, e, act)))
+			var p_shield: int = int(e.get("planned_pursuit_shield", GridSystem.get_enemy_pursuit_shield(state, e, act)))
+			e["planned_pursuit"] = false
+			e["planned_pursuit_dest"] = -1
+			state.stats_pursuits += 1
+			var p_start_ev: Dictionary = {
+				"type": "enemy_action_start",
+				"uid": euid,
+				"enemy_id": eid,
+				"enemy_name": ename,
+				"action_name": "前压追击",
+				"from_tile": from_tile,
+				"intent_tiles": [] as Array[int],
+				"dmg": 0,
+				"is_pursuit": true,
+				"action_kind": "pursuit",
+			}
+			p_start_ev.merge(_make_enemy_step_snapshot(e), true)
+			state.push_visual_event(p_start_ev)
+
+			var moved_p: int = GridSystem.execute_pursuit_move(state, e, p_steps, self)
+			var after_tile: int = int(e.get("tile", from_tile))
+			if moved_p > 0 and after_tile != from_tile:
+				state.logs.append("ENEMY_PURSUIT %s %d->%d" % [eid, from_tile, after_tile])
+				var pmv_ev: Dictionary = {
+					"type": "enemy_move",
+					"uid": euid,
+					"from_tile": from_tile,
+					"to_tile": after_tile,
+				}
+				pmv_ev.merge(_make_enemy_step_snapshot(e), true)
+				state.push_visual_event(pmv_ev)
+			if p_shield > 0 and bool(e.get("alive", false)):
+				e["shield"] = int(e.get("shield", 0)) + p_shield
+				var psh_ev: Dictionary = {
+					"type": "enemy_shield",
+					"uid": euid,
+					"tile": int(e.get("tile", after_tile)),
+					"amount": p_shield,
+				}
+				psh_ev.merge(_make_enemy_step_snapshot(e), true)
+				state.push_visual_event(psh_ev)
+
+			var p_end_ev: Dictionary = {
+				"type": "enemy_action_end",
+				"uid": euid,
+			}
+			p_end_ev.merge(_make_enemy_step_snapshot(e), true)
+			state.push_visual_event(p_end_ev)
+			continue
+
+		e["action_index"] = aidx + 1
 		var act_name: String = str(act.get("name", "行动"))
 		var intent_tiles: Array[int] = GridSystem.compute_enemy_intent_tiles(state, e, act)
 		var dmg: int = int(roundf(float(act.get("damage", 0))))
@@ -1568,6 +1722,9 @@ func _execute_enemy_turn() -> void:
 				state.stats_red_box_hit += 1
 				var dodge_before: int = state.player_dodge
 				var hit_dmg: int = int(floor(float(dmg * od_in_pct) / 100.0))
+				if state.player_statuses.has("emp_vuln"):
+					var ev_pct: int = int((state.player_statuses["emp_vuln"] as Dictionary).get("value", 20))
+					hit_dmg = int(floor(float(hit_dmg * (100 + ev_pct)) / 100.0))
 				_apply_enemy_attack_to_player(hit_dmg)
 				evaded_by_dodge = (dodge_before > 0 and state.player_dodge < dodge_before)
 				hit_player = not evaded_by_dodge
@@ -1645,7 +1802,26 @@ func _execute_enemy_turn() -> void:
 		if act.has("rewrite_weather"):
 			rewrite_weather(str(act.get("rewrite_weather", "")), 0, 2, false)
 		if act.has("place_tile"):
-			var pt_tile: int = state.player_tile if str(act.get("range_pattern", "")) == "player_and_adj" else int(e.get("tile", 0))
+			var pt_target_mode: String = str(act.get("place_tile_target", ""))
+			var pt_tile: int = int(e.get("tile", 0))
+			if pt_target_mode == "player":
+				pt_tile = state.player_tile
+			elif pt_target_mode == "target":
+				if intent_tiles.has(state.player_tile):
+					pt_tile = state.player_tile
+				elif not intent_tiles.is_empty():
+					var best_pt: int = intent_tiles[0]
+					var best_pd: int = 999
+					for cand_t: int in intent_tiles:
+						var cd: int = GridSystem.manhattan(state, cand_t, state.player_tile)
+						if cd < best_pd:
+							best_pd = cd
+							best_pt = cand_t
+					pt_tile = best_pt
+				else:
+					pt_tile = state.player_tile
+			elif pt_target_mode == "" and str(act.get("range_pattern", "")) == "player_and_adj":
+				pt_tile = state.player_tile
 			var pt_id: String = str(act.get("place_tile", ""))
 			var pt_turns: int = int(roundf(float(act.get("place_tile_turns", 2))))
 			GridSystem.place_tile(state, pt_tile, pt_id, pt_turns, self, false)
@@ -1903,6 +2079,8 @@ func _infer_card_target_kind(cdef: Dictionary) -> String:
 	for op_raw: Variant in (cdef.get("ops", []) as Array):
 		var od: Dictionary = op_raw as Dictionary
 		var op_n: String = str(od.get("op", ""))
+		if op_n == "move_to_tile":
+			return "move_tile"
 		if op_n == "spawn_obstacle":
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
@@ -1912,6 +2090,14 @@ func _infer_card_target_kind(cdef: Dictionary) -> String:
 		if str(od.get("target", "")) == "enemy":
 			return "enemy"
 	return "enemy"
+
+
+func _get_move_to_tile_max_steps(cdef: Dictionary) -> int:
+	for op_raw: Variant in (cdef.get("ops", []) as Array):
+		var od: Dictionary = op_raw as Dictionary
+		if str(od.get("op", "")) == "move_to_tile":
+			return maxi(1, int(roundf(float(od.get("max_steps", 2)))))
+	return 1
 
 
 # ---------------------------------------------------------------------------

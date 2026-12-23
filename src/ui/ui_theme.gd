@@ -227,6 +227,10 @@ static func extract_keywords(cdef: Dictionary, mutations: Array[String], gd: Gam
 		add_kw.call("well", "重力井 / 奇点井", COL_GRAVITY, "踏入急停并压伤、禁位移、受重力伤×150%；叠井升奇点井。")
 	if check_blob.contains("accel_rail") or check_blob.contains("加速轨"):
 		add_kw.call("rail", "加速轨 / 超导轨", COL_KINETIC, "被推拉踏上额外滑行 +1 格；叠放升超导轨(+2 格并附加 300 伤)。")
+	if check_blob.contains("emp_field") or check_blob.contains("干扰场"):
+		add_kw.call("emp_field", "干扰场", Color("#7C6EF8"), "站立其上回合初 EP -1（至少留 1 EP）且受击易伤 +20%；敌我双向生效。")
+	if check_blob.contains("move_to_tile") or check_blob.contains("前压"):
+		add_kw.call("move_to_tile", "自由换位 / 前压", COL_TARGET, "2D 任意空位换位；若移动后距最近敌人更近，本回合下张攻击牌获得额外增伤。")
 	if check_blob.contains("weaken") or check_blob.contains("虚弱"):
 		add_kw.call("weaken", "虚弱", Color("#FCD34D"), "目标造成的攻击伤害降低 30%。")
 	if check_blob.contains("rewrite_weather") or check_blob.contains("星象"):
@@ -319,6 +323,8 @@ static func tile_badge_text(te: Dictionary) -> String:
 			return "奇点井 %dT" % turns
 		"accel_rail":
 			return "超导轨 %dT" % turns if tier >= 2 else "加速轨 %dT" % turns
+		"emp_field":
+			return "干扰 %dT" % turns
 		_:
 			return "%s %dT" % [kind, turns]
 
@@ -336,6 +342,8 @@ static func tile_badge_color(te: Dictionary) -> Color:
 			return COL_GRAVITY
 		"accel_rail":
 			return COL_KINETIC
+		"emp_field":
+			return Color("#7C6EF8")
 		_:
 			return COL_MUTED
 

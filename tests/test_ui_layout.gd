@@ -118,7 +118,7 @@ func _run_all() -> void:
 		assert_true(ArtRegistry.get_unit_texture("obstacle", obs_id) != null, "obstacle sprite loads for %s" % obs_id)
 	for sum_id: String in ["ember_furnace", "sentry_drone", "gravity_beacon"]:
 		assert_true(ArtRegistry.get_unit_texture("summon", sum_id) != null, "summon sprite loads for %s" % sum_id)
-	assert_eq(bs.gd.cards.size(), 45, "card database contains all 45 cards")
+	assert_eq(bs.gd.cards.size(), 47, "card database contains all 47 cards")
 	for cid_var: Variant in bs.gd.cards.keys():
 		var cid_str: String = str(cid_var)
 		assert_true(ArtRegistry.get_card_texture(cid_str) != null, "card art loads for %s" % cid_str)
@@ -146,6 +146,30 @@ func _run_all() -> void:
 	bs.handle_tile_click(legal_idx)
 	assert_eq(bs.ui_mode, "normal", "clicking legal tile finishes play and exits targeting")
 	assert_eq(bs.engine.state.hand.size(), hand_before - 1, "played card left hand")
+
+	# Inject tactical_dash (move_to_tile) & verify move_tile targeting highlights legal empty tiles
+	var dash_ci: CardInstance = bs.engine._create_card_instance("tactical_dash", [], bs.engine.state.hand)
+	bs.engine.state.ep = 4
+	bs.refresh_all(false)
+	await process_frame
+	bs.handle_card_click(dash_ci.instance_id)
+	assert_eq(bs.ui_mode, "targeting", "tactical_dash enters move_tile targeting mode")
+	assert_true(bs._stage._legal_tiles.size() >= 4, "tactical_dash highlights multiple 2D legal empty tiles")
+	bs.handle_tile_click(bs._stage._legal_tiles[0])
+	assert_eq(bs.ui_mode, "normal", "tactical_dash move completes and returns to normal")
+
+	# Verify emp_field tile badge & tooltip text on an unoccupied tile
+	var emp_tile: int = -1
+	for cand_t: int in range(bs.engine.state.grid_size):
+		if bs.engine.state.get_entity_at_tile(cand_t).is_empty():
+			emp_tile = cand_t
+			break
+	assert_true(emp_tile >= 0, "found empty tile for emp_field tooltip test")
+	GridSystem.place_tile(bs.engine.state, emp_tile, "emp_field", 2, bs.engine, false)
+	bs.refresh_all(false)
+	var emp_tip: Dictionary = bs._stage.get_tooltip_at_tile(emp_tile)
+	assert_eq(str(emp_tip.get("title", "")), "干扰 2T", "emp_field tile badge renders as 干扰 2T")
+	assert_true(str(emp_tip.get("body", "")).contains("EP -1"), "emp_field tooltip explains EP -1 debuff")
 
 	# End turn discard flow
 	bs.handle_end_turn_button()

@@ -168,7 +168,42 @@ func _candidate_targets(engine: BattleEngine, cdef: Dictionary) -> Array[Diction
 		for t: int in range(st.grid_size):
 			if st.get_entity_at_tile(t).is_empty():
 				out.append({ "tile": t })
+	elif tgt_kind == "move_tile":
+		var max_st: int = engine._get_move_to_tile_max_steps(cdef)
+		for t2: int in range(st.grid_size):
+			var md: int = GridSystem.manhattan(st, st.player_tile, t2)
+			if md >= 1 and md <= max_st and st.get_entity_at_tile(t2).is_empty():
+				out.append({ "tile": t2 })
 	return out
+
+
+func _is_tile_polluted_for_player(st: BattleState, t: int) -> bool:
+	if t < 0 or t >= st.grid_size:
+		return false
+	var tk: String = str(st.tile_effects[t].get("kind", ""))
+	return tk == "fire" or tk == "lava" or tk == "emp_field"
+
+
+func _has_out_of_range_attack_in_hand(engine: BattleEngine) -> bool:
+	var st: BattleState = engine.state
+	var alive: Array[Dictionary] = st.get_alive_enemies()
+	if alive.is_empty():
+		return false
+	for ci: CardInstance in st.hand:
+		var cdef: Dictionary = st.gd.get_card(ci.card_id)
+		if str(cdef.get("category", "")) != "attack" or not bool(cdef.get("needs_target", false)):
+			continue
+		var rng: String = str(cdef.get("range", "global"))
+		if rng == "global":
+			continue
+		var any_in_range: bool = false
+		for e: Dictionary in alive:
+			if GridSystem.is_in_range(st, rng, int(e.get("tile", 0)), int(e.get("size_tiles", 1))):
+				any_in_range = true
+				break
+		if not any_in_range:
+			return true
+	return false
 
 
 func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, tgt: Dictionary, in_danger: bool, danger: Array[int]) -> int:
@@ -177,6 +212,7 @@ func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, 
 	var cost: int = engine.get_effective_card_cost(ci)
 	var cat: String = str(cdef.get("category", ""))
 	var score: int = 30 - cost * 4
+	var on_polluted: bool = _is_tile_polluted_for_player(st, st.player_tile)
 
 	if cid == "backup_battery" or cid == "sky_jump" or cid == "instant_shift":
 		score += 45
@@ -191,24 +227,60 @@ func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, 
 	elif cat == "summon":
 		score += 50 if st.summons.size() < 2 else -10
 
-	if in_danger:
+	if _has_op(cdef, "move_to_tile"):
+		var mt: int = int(tgt.get("tile", -1))
+		var dst_danger: bool = danger.has(mt)
+		var dst_polluted: bool = _is_tile_polluted_for_player(st, mt)
+		var old_min_d: int = 999
+		var new_min_d: int = 999
+		for ae: Dictionary in st.get_alive_enemies():
+			old_min_d = mini(old_min_d, GridSystem.enemy_distance_to_tile(st, ae, st.player_tile))
+			new_min_d = mini(new_min_d, GridSystem.enemy_distance_to_tile(st, ae, mt))
+		var moved_closer: bool = (new_min_d < old_min_d)
+		if dst_danger:
+			score -= 80
+		if dst_polluted:
+			score -= 55
+		if (in_danger or on_polluted) and not dst_danger and not dst_polluted:
+			score += 72 if in_danger else 58
+		elif not dst_danger and not dst_polluted:
+			if _has_out_of_range_attack_in_hand(engine) and moved_closer:
+				score += 48
+			elif moved_closer and st.ep >= cost + 1 and not st.in_overdrive:
+				score += 24
+			else:
+				score -= 18
+		return score
+
+	if in_danger or on_polluted:
 		var retreat_t: int = engine.preview_move_self_tile(-1)
-		var retreat_safe: bool = retreat_t >= 0 and not danger.has(retreat_t)
+		var retreat_safe: bool = retreat_t >= 0 and not danger.has(retreat_t) and not _is_tile_polluted_for_player(st, retreat_t)
 		if cid == "phase_blink":
-			score += 55 if retreat_safe else 20
+			score += 55 if (in_danger and retreat_safe) else (32 if (on_polluted and retreat_safe) else 18)
 		elif cid == "backdraft":
-			score += 50 if retreat_safe else 25
+			score += 50 if retreat_safe else 22
 		elif cat == "defense":
-			score += 35 if not st.in_overdrive else -40
+			score += (35 if in_danger else 8) if not st.in_overdrive else -40
 		elif cid == "force_wall_card":
 			var wtile: int = int(tgt.get("tile", -1))
-			if wtile == engine.preview_move_self_tile(1):
+			if in_danger and wtile == engine.preview_move_self_tile(1):
 				score += 42
 	else:
 		if cat == "defense" and cid != "backdraft":
 			score -= 10
 		if st.in_overdrive and cat == "defense":
 			score -= 60
+
+	if cid == "forward_lunge":
+		var adv_t: int = engine.preview_move_self_tile(1)
+		if adv_t >= 0 and danger.has(adv_t):
+			score -= 22
+		elif adv_t >= 0 and _is_tile_polluted_for_player(st, adv_t):
+			score -= 18
+		elif _has_out_of_range_attack_in_hand(engine) or st.next_damage_bonus_pct > 0:
+			score += 24
+		else:
+			score += 10
 
 	if cat == "attack":
 		score += 24
@@ -223,6 +295,8 @@ func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, 
 					score += 22
 				elif str(e.get("resist", "")) == elem:
 					score -= 14
+				if GridSystem.is_enemy_in_tile_kind(st, e, "emp_field"):
+					score += 14
 				if int(e.get("hp", 9999)) <= 1000:
 					score += 26
 				if cid == "deflagration" and (e.get("statuses", {}) as Dictionary).has("burn"):
@@ -286,12 +360,16 @@ func _card_overload_gain(st: BattleState, cdef: Dictionary, ci: CardInstance) ->
 func _has_affordable_escape(engine: BattleEngine, danger: Array[int]) -> bool:
 	var st: BattleState = engine.state
 	var safe_tile: int = engine.preview_move_self_tile(-1)
-	if safe_tile < 0 or danger.has(safe_tile):
-		return false
+	var retreat_ok: bool = (safe_tile >= 0 and not danger.has(safe_tile))
 	for ci: CardInstance in st.hand:
-		if ci.card_id == "phase_blink" or ci.card_id == "backdraft":
+		if (ci.card_id == "phase_blink" or ci.card_id == "backdraft") and retreat_ok:
 			if engine.get_effective_card_cost(ci) <= st.ep:
 				return true
+		if ci.card_id == "tactical_dash" and engine.get_effective_card_cost(ci) <= st.ep:
+			for t: int in range(st.grid_size):
+				var md: int = GridSystem.manhattan(st, st.player_tile, t)
+				if md >= 1 and md <= 2 and st.get_entity_at_tile(t).is_empty() and not danger.has(t):
+					return true
 	return false
 
 
@@ -306,7 +384,7 @@ func _pick_discards(engine: BattleEngine) -> Array[int]:
 			keep_val = -50 if st.overload >= 2000 else 0
 		elif ci.card_id == "overheat_residue":
 			keep_val = -40
-		elif ci.card_id == "phase_blink" or ci.card_id == "backdraft":
+		elif ci.card_id == "phase_blink" or ci.card_id == "backdraft" or ci.card_id == "tactical_dash":
 			keep_val = 40
 		elif ci.has_mutation("charged_retain"):
 			keep_val = 45
@@ -329,6 +407,8 @@ func _target_kind(cdef: Dictionary) -> String:
 	for op_raw: Variant in (cdef.get("ops", []) as Array):
 		var od: Dictionary = op_raw as Dictionary
 		var op_n: String = str(od.get("op", ""))
+		if op_n == "move_to_tile":
+			return "move_tile"
 		if op_n == "spawn_obstacle":
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":

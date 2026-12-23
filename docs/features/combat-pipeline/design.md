@@ -12,7 +12,7 @@
    1. **回合开始：** 推进 4 格星象队列（第 1 回合取队首；后续回合移至下一格）→ 结算地面标记（火/熔岩真伤、奇点井吸附与压伤等）→ 轨道召唤物按入场顺序自动执行 → 回复 EP 至当前上限并叠加已就绪的电容储存 EP（并解除上一回合的狂暴禁盾）→ 抽牌（第 1 回合抽 `5` 张，后续每回合抽 `3` 张，达手牌上限 `10` 立即停止抽牌）。
    2. **玩家操作：** 可任意次支付切换成本切换主元素（见 [element-phase-shift](../element-phase-shift/design.md)）或打出合法手牌；每次出牌按 Op 列表顺序结算（推荐数据编排顺序：增幅/状态 → 伤害/位移 → 地面/星象 → 抽牌/回熵 → 护盾）。
    3. **结束回合（主动弃牌）：** 玩家从剩余手牌中选择 `0`~`2` 张弃掉（可触发带 `vent_discard` 变异的弃牌效果），其余手牌全部保留至下回合。
-   4. **敌方行动：** 存活敌人按确定性 `actions` 循环表与提前明牌的红框范围执行行动（从左至右按当前 `tile` 顺序）；若触发友军误伤规则，红框内其他单位同样受伤。
+   4. **敌方行动：** 规则核保持纯同步执行，按 `tile` 顺序为每名敌人输出 `enemy_action_start` / `enemy_move` / `enemy_attack` / `enemy_shield` / `tile_placed` / `enemy_action_end` 事件边界与增量快照，全部结束后发 `eot_settlement` 与 `turn_start`；表现层进入 `ui_mode = "enemy_turn"` 逐名串行演播（每名约 `0.5~0.7s`，支持 Space/Enter/点击加速，协程由 `_playback_generation` 保护）。若回合初近战敌人的攻击红框无法覆盖玩家且配置了 `pursuit_steps > 0`（未被定身），意图锁定为明牌「前压追击」并沿 2D 最短路径越过中线推进 + 获得追击护盾，保留 `action_index` 使下回合立刻近身重击；若回合初已在射程内而玩家本回合主动躲开/击退，则该次攻击正常 `dodged` 落空。
    5. **回合末结算：** 结算单位身上的点燃等持续伤害 → 若本回合触发了失控狂暴，过载归零并洗入 1 张 `overheat_residue` 到弃牌堆（若 `overheat_residue` 留在手中则造成自伤 `400`）→ 衰减星象锁、地面标记持续回合、敌我状态与临时增幅回合数。
 5. **统一伤害公式：**
    - `universal`（通用牌）伤害：`floor(base * overdrive_out_pct / 100 * buff_pct / 100)`，**跳过**元素系数、弱点/抗性、星象系数与临界元素增伤。
@@ -54,6 +54,7 @@
 | `shift_element` | `element`, `free`, `double_bonus` | 切换主元素，可指定免费或双倍相变红利 |
 | `dual_element_resolve` | `value` | 若本回合切过态，使形态牌依次结算前后双元素效果 |
 | `move_self` | `delta`, `direction?` | 玩家在 6×3 战场位移；无 `direction` 时 `delta>0` 朝最近敌人、`delta<0` 远离最近敌人；`direction`=`left/right/up/down` 时沿该方向（负 delta 反向） |
+| `move_to_tile` | `max_steps`, `forward_bonus_dmg_pct?` | 玩家选曼哈顿距离 `1..max_steps` 内的任意空位 2D 自由换位；若移动后距最近敌人更近，本回合下张攻击牌伤害增加 `forward_bonus_dmg_pct%`（如 `tactical_dash` 战术滑步） |
 | `push` | `value`, `target`, `direction?` | 将目标远离玩家击退（或沿指定方向），多目标远→近结算并触发牛顿摆碰撞 |
 | `pull` | `value`, `target`, `direction?` | 将目标朝玩家拉近（或沿指定方向），多目标近→远结算并触发牛顿摆碰撞 |
 | `pull_to_center` | `center`, `radius`, `steps`, `target` | `center`=`target_tile`(需选格)/`player`/`enemy_tile`；把曼哈顿 `radius` 内敌人逐格向中心拖拽至多 `steps` 步、不越过中心；`target`=`all_enemies`/`enemy` |
@@ -79,7 +80,14 @@
 ## Open questions
 - `[ASSUMPTION]` 无护盾硬上限（`shield_cap = 0`）若在 M2 模拟中导致龟缩流过于安全，可按回合末衰减百分比调整而非加死上限。
 
+## Global UI Z-Index hierarchy
+- **舞台内部（`_arena_panel.z_index = 0`）：** 背景 `0` → 背后氛围 `1` → 网格与红框 `2` → 地面特效/干扰场 `3` → 召唤物 `4` → 单位 `5..7`（按排深）→ 行动中敌人 `8` → 悬停单位 `9` → 前景氛围粒子 `10`。
+- **常驻 HUD 与手牌（`20..35`）：** 顶部栏与左右单位信息卡 `20`、临时提示条 `22`、底部控制台与扇形手牌 `25`（卡牌相对 `0..10`，悬停后总层级 `<= 35`）、`CardPreviewPopup = 35`。
+- **瞬时演出与悬停详情：** `VfxLayer = 45`、`_tooltip_panel = 55`。
+- **全屏模态浮层（`BattleScreen` 直接子节点，根节点 `z_index = 0`）：** `_pile_viewer = 80`、`_log_overlay = 85`、`_settings_overlay = 90`、`_setup_overlay = 95`、`_result_overlay = 100`。
+
 ## History
 - 2026-12-22: designed.
 - 2026-12-22: `player_base_hp` 从 `10000` 校准为 `6500`（D-009）。
 - 2026-12-23: `move_self` / `push` / `pull` 支持 2D 方向，新增 `pull_to_center`（D-010）。
+- 2026-12-23: 新增全局 UI Z-Index 分层表、敌人依次串行演播事件边界、`move_to_tile` Op 与追击 AI 结算规则（D-011）。

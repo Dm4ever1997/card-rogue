@@ -1924,16 +1924,29 @@ func _update_aim_arrow(end_global: Vector2, hover_tile: int) -> void:
 	var col: Color = UiTheme.element_color(engine.state.current_element)
 	var preview: String = str(cdef.get("name", ""))
 	if hover_tile >= 0:
-		var occ: Dictionary = engine.state.get_entity_at_tile(hover_tile)
-		if str(occ.get("kind", "")) == "enemy":
-			var e: Dictionary = engine.state.get_enemy_by_uid(int(occ.get("uid", -1)))
-			if not e.is_empty():
-				var est: int = _estimate_card_damage(ci, e)
-				var weak_s: String = " 弱点!" if str(e.get("weak", "")) == engine.state.current_element and str(cdef.get("scope", "")) != "universal" else ""
-				var push_d: int = _estimate_push_pull(ci)
-				var push_s: String = (" · 推%d" % push_d if push_d > 0 else (" · 拉%d" % absi(push_d) if push_d < 0 else ""))
-				preview = "伤 %d%s%s" % [est, weak_s, push_s] if est > 0 else "%s%s" % [preview, push_s]
-				col = UiTheme.COL_GOLD if weak_s != "" else UiTheme.COL_TARGET
+		var tgt_k: String = _infer_target_kind(cdef)
+		if tgt_k == "move_tile" and bool(engine.can_play_card(ci.instance_id, { "tile": hover_tile }).get("ok", false)):
+			var tx: int = engine.state.tile_x(hover_tile)
+			var ty: int = engine.state.tile_y(hover_tile)
+			var old_min: int = 999
+			var new_min: int = 999
+			for ae: Dictionary in engine.state.get_alive_enemies():
+				old_min = mini(old_min, GridSystem.enemy_distance_to_tile(engine.state, ae, engine.state.player_tile))
+				new_min = mini(new_min, GridSystem.enemy_distance_to_tile(engine.state, ae, hover_tile))
+			var fwd_s: String = " · 前压+25%伤!" if new_min < old_min else ""
+			preview = "移至 (%d,%d)%s" % [tx, ty, fwd_s]
+			col = UiTheme.COL_GOLD if new_min < old_min else UiTheme.COL_TARGET
+		else:
+			var occ: Dictionary = engine.state.get_entity_at_tile(hover_tile)
+			if str(occ.get("kind", "")) == "enemy":
+				var e: Dictionary = engine.state.get_enemy_by_uid(int(occ.get("uid", -1)))
+				if not e.is_empty():
+					var est: int = _estimate_card_damage(ci, e)
+					var weak_s: String = " 弱点!" if str(e.get("weak", "")) == engine.state.current_element and str(cdef.get("scope", "")) != "universal" else ""
+					var push_d: int = _estimate_push_pull(ci)
+					var push_s: String = (" · 推%d" % push_d if push_d > 0 else (" · 拉%d" % absi(push_d) if push_d < 0 else ""))
+					preview = "伤 %d%s%s" % [est, weak_s, push_s] if est > 0 else "%s%s" % [preview, push_s]
+					col = UiTheme.COL_GOLD if weak_s != "" else UiTheme.COL_TARGET
 	vfx.set_aim_arrow(true, start_g, end_global, col, preview)
 
 
@@ -2008,6 +2021,8 @@ func _infer_target_kind(cdef: Dictionary) -> String:
 	for op_raw: Variant in (cdef.get("ops", []) as Array):
 		var od: Dictionary = op_raw as Dictionary
 		var op_n: String = str(od.get("op", ""))
+		if op_n == "move_to_tile":
+			return "move_tile"
 		if op_n == "spawn_obstacle":
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
@@ -2157,7 +2172,11 @@ func _refresh_unit_info_bar() -> void:
 	if st.in_overdrive:
 		parts.append("失控狂暴")
 	for sk: Variant in st.player_statuses.keys():
-		parts.append("%s%dT" % [str(sk), int((st.player_statuses[sk] as Dictionary).get("turns", 0))])
+		var sk_s: String = str(sk)
+		if sk_s == "emp_vuln":
+			parts.append("干扰易伤+20%")
+		else:
+			parts.append("%s%dT" % [sk_s, int((st.player_statuses[sk] as Dictionary).get("turns", 0))])
 	_ui_player_status_lbl.text = " · ".join(parts)
 
 	# Enemy rows (rebuilt each refresh; at most 3 fit the 108 px band)
@@ -2226,6 +2245,10 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 
 
 func _enemy_intent_text(st: BattleState, e: Dictionary) -> String:
+	if bool(e.get("planned_pursuit", false)):
+		var p_steps: int = int(e.get("planned_pursuit_steps", 1))
+		var p_sh: int = int(e.get("planned_pursuit_shield", 0))
+		return "前压%d格 +盾%d" % [p_steps, p_sh] if p_sh > 0 else "前压%d格" % p_steps
 	var edef: Dictionary = gd.get_enemy(str(e.get("enemy_id", "")))
 	var acts: Array = edef.get("actions", []) as Array
 	if acts.is_empty():
@@ -2248,8 +2271,10 @@ func _enemy_intent_text(st: BattleState, e: Dictionary) -> String:
 
 func _reason_cn(reason: String) -> String:
 	match reason:
-		"no_ep":
+		"no_ep", "not_enough_ep":
 			return "EP 不足"
+		"player_anchored":
+			return "锚定中无法位移"
 		"wrong_element":
 			return "主元素不符"
 		"element_locked":

@@ -67,10 +67,10 @@ func test_load_all_and_counts() -> bool:
 	assert_eq(gd.elements.size(), 3, "3 elements")
 	assert_eq(gd.weathers.size(), 7, "7 base weathers")
 	assert_eq(gd.overclocks.size(), 7, "7 overclock weathers")
-	assert_eq(gd.tiles.size(), 6, "6 tiles")
+	assert_eq(gd.tiles.size(), 7, "7 tiles (including emp_field)")
 	assert_eq(gd.obstacles.size(), 2, "2 obstacles")
 	assert_eq(gd.reactions.size(), 4, "4 reactions")
-	assert_eq(gd.cards.size(), 45, "45 cards")
+	assert_eq(gd.cards.size(), 47, "47 cards (including tactical_dash & forward_lunge)")
 	assert_eq(gd.mutations.size(), 10, "10 mutations")
 	assert_eq(gd.modules.size(), 16, "16 modules")
 	assert_eq(gd.starter_cores.size(), 4, "4 starter cores")
@@ -99,7 +99,7 @@ func test_starter_cores_integrity() -> bool:
 			var has_disp: bool = false
 			for op_raw: Variant in (card.get("ops", []) as Array):
 				var op_n: String = str((op_raw as Dictionary).get("op", ""))
-				if op_n == "move_self" or op_n == "push" or op_n == "pull":
+				if op_n == "move_self" or op_n == "move_to_tile" or op_n == "push" or op_n == "pull" or op_n == "pull_to_center":
 					has_disp = true
 			if not has_disp:
 				var by_e: Dictionary = card.get("by_element", {}) as Dictionary
@@ -107,7 +107,7 @@ func test_starter_cores_integrity() -> bool:
 					var branch: Dictionary = by_e[ek] as Dictionary
 					for bop_raw: Variant in (branch.get("ops", []) as Array):
 						var bop_n: String = str((bop_raw as Dictionary).get("op", ""))
-						if bop_n == "move_self" or bop_n == "push" or bop_n == "pull":
+						if bop_n == "move_self" or bop_n == "move_to_tile" or bop_n == "push" or bop_n == "pull" or bop_n == "pull_to_center":
 							has_disp = true
 			if has_disp:
 				disp += 1
@@ -192,6 +192,19 @@ func test_reject_overlapping_enemy_tiles() -> bool:
 	((cards_pc[0] as Dictionary)["ops"] as Array).append({ "op": "pull_to_center", "center": "nowhere", "radius": 1, "steps": 1 })
 	var errors_pc: Array[String] = DataLoader.validate_bundle(bundle_pc)
 	assert_has_error_containing(errors_pc, "pull_to_center.center", "catch invalid pull_to_center center")
+	# move_to_tile & enemy pursuit / place_tile_target validation
+	var bundle_mv: Dictionary = _fresh_bundle()
+	var cards_mv: Array = (bundle_mv["cards"] as Dictionary)["cards"] as Array
+	((cards_mv[0] as Dictionary)["ops"] as Array).append({ "op": "move_to_tile", "max_steps": 0 })
+	var errors_mv: Array[String] = DataLoader.validate_bundle(bundle_mv)
+	assert_has_error_containing(errors_mv, "move_to_tile.max_steps", "catch invalid move_to_tile.max_steps")
+	var bundle_en: Dictionary = _fresh_bundle()
+	var enemies_en: Array = (bundle_en["enemies"] as Dictionary)["enemies"] as Array
+	(enemies_en[0] as Dictionary)["pursuit_shield"] = 123
+	(((enemies_en[0] as Dictionary)["actions"] as Array)[0] as Dictionary)["place_tile_target"] = "invalid_tgt"
+	var errors_en: Array[String] = DataLoader.validate_bundle(bundle_en)
+	assert_has_error_containing(errors_en, "pursuit_shield", "catch non-scaled pursuit_shield")
+	assert_has_error_containing(errors_en, "place_tile_target", "catch invalid place_tile_target")
 	return true
 
 

@@ -363,6 +363,10 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 			errors.append("enemy %s shield must be non-negative integer multiple of 50" % eid)
 		if not _is_whole_int(e.get("size_tiles")) or _to_int(e.get("size_tiles")) < 1:
 			errors.append("enemy %s size_tiles must be >= 1" % eid)
+		if e.has("pursuit_steps") and (not _is_whole_int(e.get("pursuit_steps")) or _to_int(e.get("pursuit_steps")) < 0):
+			errors.append("enemy %s pursuit_steps must be non-negative integer" % eid)
+		if e.has("pursuit_shield") and (not _is_scaled_50(e.get("pursuit_shield")) or _to_int(e.get("pursuit_shield")) < 0):
+			errors.append("enemy %s pursuit_shield must be non-negative integer multiple of 50" % eid)
 		for wr_key: String in ["weak", "resist"]:
 			var wr: String = str(e.get(wr_key, ""))
 			if wr != "" and not elem_ids.has(wr):
@@ -385,6 +389,15 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 			var pt: String = str(act.get("place_tile", ""))
 			if pt != "" and not tile_ids.has(pt):
 				errors.append("enemy %s action place_tile unknown tile: %s" % [eid, pt])
+			var ptt: String = str(act.get("place_tile_target", ""))
+			if ptt != "" and not ["self", "target", "player"].has(ptt):
+				errors.append("enemy %s action place_tile_target invalid: %s" % [eid, ptt])
+			if act.has("place_tile_turns") and (not _is_whole_int(act.get("place_tile_turns")) or _to_int(act.get("place_tile_turns")) < 1):
+				errors.append("enemy %s action place_tile_turns must be integer >= 1" % eid)
+			if act.has("pursuit_steps") and (not _is_whole_int(act.get("pursuit_steps")) or _to_int(act.get("pursuit_steps")) < 0):
+				errors.append("enemy %s action pursuit_steps must be non-negative integer" % eid)
+			if act.has("pursuit_shield") and (not _is_scaled_50(act.get("pursuit_shield")) or _to_int(act.get("pursuit_shield")) < 0):
+				errors.append("enemy %s action pursuit_shield must be non-negative integer multiple of 50" % eid)
 			var rp: String = str(act.get("range_pattern", "self"))
 			if not GridSystem.INTENT_PATTERNS.has(rp):
 				errors.append("enemy %s action unknown range_pattern: %s" % [eid, rp])
@@ -617,6 +630,11 @@ static func _validate_ops_list(ops: Array, label: String, ctx: Dictionary, error
 			var dn: String = str(op_dict.get("direction", ""))
 			if dn != "" and not ["left", "right", "up", "down"].has(dn):
 				errors.append("%s[%d] %s.direction must be left/right/up/down: %s" % [label, i, op_name, dn])
+		if op_name == "move_to_tile":
+			if not _is_whole_int(op_dict.get("max_steps", 1)) or _to_int(op_dict.get("max_steps", 1)) < 1:
+				errors.append("%s[%d] move_to_tile.max_steps must be integer >= 1" % [label, i])
+			if op_dict.has("forward_bonus_dmg_pct") and (not _is_whole_int(op_dict.get("forward_bonus_dmg_pct")) or _to_int(op_dict.get("forward_bonus_dmg_pct")) < 0):
+				errors.append("%s[%d] move_to_tile.forward_bonus_dmg_pct must be non-negative integer" % [label, i])
 		if op_name == "pull_to_center":
 			var cm: String = str(op_dict.get("center", "target_tile"))
 			if not ["target_tile", "player", "enemy_tile"].has(cm):
@@ -635,7 +653,7 @@ static func _card_has_displacement(card: Dictionary) -> bool:
 	for op_raw: Variant in _get_array(card, "ops"):
 		if typeof(op_raw) == TYPE_DICTIONARY:
 			var op_name: String = str((op_raw as Dictionary).get("op", ""))
-			if op_name == "move_self" or op_name == "push" or op_name == "pull" or op_name == "pull_to_center":
+			if op_name == "move_self" or op_name == "move_to_tile" or op_name == "push" or op_name == "pull" or op_name == "pull_to_center":
 				return true
 	var by_elem: Dictionary = _get_dict(card, "by_element")
 	for e_key: Variant in by_elem.keys():
@@ -644,7 +662,7 @@ static func _card_has_displacement(card: Dictionary) -> bool:
 			for bop_raw: Variant in _get_array(branch as Dictionary, "ops"):
 				if typeof(bop_raw) == TYPE_DICTIONARY:
 					var bop_name: String = str((bop_raw as Dictionary).get("op", ""))
-					if bop_name == "move_self" or bop_name == "push" or bop_name == "pull" or bop_name == "pull_to_center":
+					if bop_name == "move_self" or bop_name == "move_to_tile" or bop_name == "push" or bop_name == "pull" or bop_name == "pull_to_center":
 						return true
 	return false
 

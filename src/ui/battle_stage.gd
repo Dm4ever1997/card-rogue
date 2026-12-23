@@ -508,6 +508,8 @@ func sync_from_state(
 			_hovered_enemy_uid = int(h_occ.get("uid", -1))
 
 	for e: Dictionary in state.get_alive_enemies():
+		if bool(e.get("planned_pursuit", false)):
+			continue
 		var edef: Dictionary = state.gd.get_enemy(str(e.get("enemy_id", "")))
 		var acts: Array = edef.get("actions", []) as Array
 		if acts.is_empty():
@@ -1106,6 +1108,14 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 		var tc2: Color = UiTheme.COL_THERMAL if (tp_id == "fire" or tp_id == "lava") else (Color("#7C6EF8") if tp_id == "emp_field" else (UiTheme.COL_GRAVITY if tp_id.contains("well") else UiTheme.COL_KINETIC))
 		vfx.spawn_ring(tp_pos2, 74.0, tc2, 0.28)
 		vfx.spawn_burst(tp_pos2, 12, tc2, 210.0, Vector2.UP)
+	elif t == "emp_debuff":
+		var ep_pos: Vector2 = get_tile_center_global(int(ev.get("tile", 7)))
+		vfx.spawn_ring(ep_pos, 90.0, Color("#7C6EF8"), 0.34)
+		vfx.spawn_number(ep_pos + Vector2(0.0, -24.0), "干扰 EP-%d · 易伤+20%%" % int(ev.get("ep_penalty", 1)), Color("#C4B5FD"), 1.06)
+	elif t == "forward_bonus":
+		var fb_pos: Vector2 = get_tile_center_global(int(ev.get("tile", 7)))
+		vfx.spawn_ring(fb_pos, 86.0, UiTheme.COL_GOLD, 0.30)
+		vfx.spawn_number(fb_pos + Vector2(0.0, -24.0), "前压 +%d%% 伤!" % int(ev.get("pct", 25)), UiTheme.COL_GOLD, 1.08)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -1387,10 +1397,31 @@ func _draw_front_terrain_fx() -> void:
 				_front_fx_overlay.draw_rect(br, b_accent, false, 2.0)
 				_front_fx_overlay.draw_string(font, Vector2(bx, by + 16.5), _active_action_bubble, HORIZONTAL_ALIGNMENT_CENTER, bw, 12, Color("#FFF8EB"))
 
+	# Planned melee pursuit arrows (shows exact 2D pursuit destination instead of fake empty red boxes)
+	if _active_enemy_uid == -1 and _state != null:
+		for pe: Dictionary in _state.get_alive_enemies():
+			if not bool(pe.get("planned_pursuit", false)):
+				continue
+			var p_dest: int = int(pe.get("planned_pursuit_dest", -1))
+			if p_dest < 0 or p_dest >= GRID_SIZE:
+				continue
+			var is_hov_p: bool = (int(pe.get("uid", -1)) == _hovered_enemy_uid)
+			var p_alpha: float = 0.92 if is_hov_p else 0.54
+			var p_a: Vector2 = get_tile_foot_local(int(pe.get("tile", 0))) - Vector2(0.0, 10.0)
+			var p_b: Vector2 = get_tile_foot_local(p_dest) - Vector2(0.0, 10.0)
+			var p_col: Color = Color(1.45, 0.85, 0.26, p_alpha)
+			_front_fx_overlay.draw_line(p_a, p_b, p_col, 3.2 if is_hov_p else 2.2, true)
+			var pv: Vector2 = (p_b - p_a).normalized()
+			if pv.length() > 0.1:
+				var pp: Vector2 = Vector2(-pv.y, pv.x)
+				_front_fx_overlay.draw_colored_polygon(PackedVector2Array([p_b, p_b - pv * 12.0 + pp * 6.5, p_b - pv * 12.0 - pp * 6.5]), p_col)
+			var dq: PackedVector2Array = get_tile_quad(p_dest)
+			_front_fx_overlay.draw_polyline(PackedVector2Array([dq[0], dq[1], dq[2], dq[3], dq[0]]), Color(1.45, 0.85, 0.26, p_alpha * 0.85), 2.0, true)
+
 	# Hovered enemy intent arcs: land above the "危 N" label with a translucent target ring so text stays unobstructed
 	if _hovered_enemy_uid != -1 and _state != null:
 		var he: Dictionary = _state.get_enemy_by_uid(_hovered_enemy_uid)
-		if not he.is_empty():
+		if not he.is_empty() and not bool(he.get("planned_pursuit", false)):
 			var edef: Dictionary = _state.gd.get_enemy(str(he.get("enemy_id", "")))
 			var acts: Array = edef.get("actions", []) as Array
 			if not acts.is_empty():
@@ -1487,6 +1518,27 @@ func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Fo
 			canvas.draw_polyline(PackedVector2Array([
 				ap + Vector2(-6.0, -th * 0.18), ap + Vector2(6.0, 0.0), ap + Vector2(-6.0, th * 0.18),
 			]), Color(0.82, 1.48, 1.85, 0.90), 2.6, true)
+	if kind == "emp_field":
+		var ep_pulse: float = 0.68 + 0.32 * sin(_anim_t * 7.2 + float(tile_idx))
+		var e_out: PackedVector2Array = PackedVector2Array([q[0], q[1], q[2], q[3], q[0]])
+		canvas.draw_colored_polygon(q, Color(0.38, 0.24, 0.78, 0.22 * ep_pulse))
+		canvas.draw_polyline(e_out, Color(0.45, 0.92, 1.45, 0.88 * ep_pulse), 2.4, true)
+		var inner_q: PackedVector2Array = PackedVector2Array([
+			q[0].lerp(c, 0.16), q[1].lerp(c, 0.16), q[2].lerp(c, 0.16), q[3].lerp(c, 0.16), q[0].lerp(c, 0.16),
+		])
+		canvas.draw_polyline(inner_q, Color(0.82, 0.48, 1.55, 0.72 * ep_pulse), 1.4, true)
+		# Crackling cyan-violet lightning pulse arcs across the tile
+		var lx0: Vector2 = q[3].lerp(q[0], 0.5).lerp(c, 0.15)
+		var lx1: Vector2 = q[2].lerp(q[1], 0.5).lerp(c, 0.15)
+		var zig: PackedVector2Array = PackedVector2Array()
+		for zi: int in range(6):
+			var u: float = float(zi) / 5.0
+			var zp: Vector2 = lx0.lerp(lx1, u)
+			if zi > 0 and zi < 5:
+				zp.y += sin(_anim_t * 18.0 + float(zi) * 2.3 + float(tile_idx)) * th * 0.28
+			zig.append(zp)
+		canvas.draw_polyline(zig, Color(0.60, 1.35, 1.85, 0.88 * ep_pulse), 2.0, true)
+		canvas.draw_polyline(zig, Color(1.45, 0.95, 1.95, 0.72 * ep_pulse), 1.1, true)
 
 	# Compact terrain pill tucked on the near edge of the tile
 	if font != null:

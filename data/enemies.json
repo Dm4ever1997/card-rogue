@@ -8,6 +8,8 @@
       "hp": 2400,
       "shield": 400,
       "size_tiles": 1,
+      "pursuit_steps": 1,
+      "pursuit_shield": 250,
       "weak": "thermal",
       "resist": "kinetic",
       "actions": [
@@ -23,11 +25,13 @@
       "hp": 2600,
       "shield": 0,
       "size_tiles": 1,
+      "pursuit_steps": 1,
+      "pursuit_shield": 200,
       "weak": "kinetic",
       "resist": "",
       "actions": [
         { "turn": 1, "name": "近身突刺", "damage": 1050, "range_pattern": "front_2", "friendly_fire": false },
-        { "turn": 2, "name": "投掷扳手", "damage": 800, "range_pattern": "global_player", "friendly_fire": false }
+        { "turn": 2, "name": "投掷扳手", "damage": 800, "place_tile": "emp_field", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "global_player", "friendly_fire": false }
       ]
     },
     {
@@ -37,6 +41,8 @@
       "hp": 2800,
       "shield": 600,
       "size_tiles": 1,
+      "pursuit_steps": 2,
+      "pursuit_shield": 250,
       "weak": "thermal",
       "resist": "gravity",
       "actions": [
@@ -55,7 +61,7 @@
       "resist": "thermal",
       "actions": [
         { "turn": 1, "name": "瞄准标定", "mark_player_tiles": 2, "range_pattern": "player_and_adj", "friendly_fire": true },
-        { "turn": 2, "name": "重炮落点", "damage": 1400, "range_pattern": "locked_tiles", "friendly_fire": true }
+        { "turn": 2, "name": "重炮落点", "damage": 1400, "place_tile": "fire", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "locked_tiles", "friendly_fire": true }
       ]
     },
     {
@@ -65,10 +71,12 @@
       "hp": 6200,
       "shield": 1400,
       "size_tiles": 1,
+      "pursuit_steps": 1,
+      "pursuit_shield": 300,
       "weak": "gravity",
       "resist": "thermal",
       "actions": [
-        { "turn": 1, "name": "喷涌蒸汽", "damage": 1100, "rewrite_weather": "heatwave", "range_pattern": "front_3", "friendly_fire": true },
+        { "turn": 1, "name": "喷涌蒸汽", "damage": 1100, "rewrite_weather": "heatwave", "place_tile": "fire", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "front_3", "friendly_fire": true },
         { "turn": 2, "name": "修补护甲", "self_shield": 1200, "place_tile": "oxygen", "range_pattern": "self", "friendly_fire": false },
         { "turn": 3, "name": "过热冲撞", "damage": 1600, "push_player": -1, "range_pattern": "front_2", "friendly_fire": true }
       ]
@@ -80,10 +88,12 @@
       "hp": 7000,
       "shield": 1800,
       "size_tiles": 1,
+      "pursuit_steps": 1,
+      "pursuit_shield": 250,
       "weak": "kinetic",
       "resist": "gravity",
       "actions": [
-        { "turn": 1, "name": "磁轨贯穿", "damage": 1350, "range_pattern": "line_left", "friendly_fire": true },
+        { "turn": 1, "name": "磁轨贯穿", "damage": 1350, "place_tile": "emp_field", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "line_left", "friendly_fire": true },
         { "turn": 2, "name": "布设力场", "self_shield": 1300, "place_tile": "gravity_well", "range_pattern": "self", "friendly_fire": false },
         { "turn": 3, "name": "强推震荡", "damage": 1500, "push_player": -2, "range_pattern": "front_2", "friendly_fire": true }
       ]
@@ -95,6 +105,8 @@
       "hp": 8800,
       "shield": 1500,
       "size_tiles": 2,
+      "pursuit_steps": 1,
+      "pursuit_shield": 400,
       "weak": "gravity",
       "resist": "",
       "actions": [
@@ -113,7 +125,7 @@
       "weak": "kinetic",
       "resist": "thermal",
       "actions": [
-        { "turn": 1, "name": "热涌覆写", "damage": 1350, "rewrite_weather": "heatwave", "place_tile": "fire", "range_pattern": "player_and_adj", "friendly_fire": true },
+        { "turn": 1, "name": "热涌覆写", "damage": 1350, "rewrite_weather": "heatwave", "place_tile": "fire", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "player_and_adj", "friendly_fire": true },
         { "turn": 2, "name": "富氧增压", "rewrite_weather": "rich_oxygen", "self_shield": 1800, "range_pattern": "self", "friendly_fire": false },
         { "turn": 3, "name": "熔核齐射", "damage": 2250, "range_pattern": "all", "friendly_fire": false }
       ]
@@ -144,7 +156,7 @@
       "weak": "",
       "resist": "",
       "actions": [
-        { "turn": 1, "name": "锁态裁决", "damage": 1400, "lock_element_turns": 2, "range_pattern": "global_player", "friendly_fire": false },
+        { "turn": 1, "name": "锁态裁决", "damage": 1400, "lock_element_turns": 2, "place_tile": "emp_field", "place_tile_target": "target", "place_tile_turns": 2, "range_pattern": "global_player", "friendly_fire": false },
         { "turn": 2, "name": "星象湮灭", "damage": 1750, "rewrite_weather": "heavy_gravity", "range_pattern": "front_3", "friendly_fire": true },
         { "turn": 3, "name": "高能审判", "damage": 2100, "self_shield": 1600, "range_pattern": "tiles_0_1_2_3", "friendly_fire": true },
         { "turn": 4, "name": "过热回响", "damage": 1650, "add_player_overload": 1500, "range_pattern": "all", "friendly_fire": false }

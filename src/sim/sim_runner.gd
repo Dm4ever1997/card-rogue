@@ -1,6 +1,13 @@
 extends SceneTree
+## Headless balance simulator.
+##   godot --headless --path . --script res://src/sim/sim_runner.gd                  -> 28 cells x 50 = 1400 battles
+##   godot --headless --path . --script res://src/sim/sim_runner.gd -- --trials=100  -> exactly 100 battles,
+##     dealt round-robin over the same 28 cells (16 Zone-1 starter cells + 12 built-deck boss cells).
 
 const RUNS_PER_BUCKET: int = 50
+const CORES: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
+const Z1_ENCS: Array[String] = ["z1_riot_pair", "z1_alley_ambush", "z1_steam_elite", "z1_boss_sweeper"]
+const BUILT_ENCS: Array[String] = ["z2_boss_smelter", "z2_boss_phase_hunter", "z3_boss_arbiter"]
 
 
 func _initialize() -> void:
@@ -12,31 +19,139 @@ func _initialize() -> void:
 	var gd: GameData = loaded["data"] as GameData
 	var bot: StrategyBot = StrategyBot.new()
 
-	print("=== Card Rogue Headless Balance Simulator (N=%d per cell) ===" % RUNS_PER_BUCKET)
-	print("\n[Bucket A: Zone 1 Starter 10-Card Baseline]")
-	print("Core         | Encounter        | Win%   | AvgHP% | AvgEP | AvgTurns | OD/r | Col/r | React/r | RedHit/Dodge")
-	print("-------------|------------------|--------|--------|-------|----------|------|-------|---------|-------------")
-
-	var cores: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
-	var z1_encs: Array[String] = ["z1_riot_pair", "z1_alley_ambush", "z1_steam_elite", "z1_boss_sweeper"]
-	for core_id: String in cores:
-		for enc_id: String in z1_encs:
-			_run_bucket(gd, bot, core_id, enc_id, [], [], 10000)
-
-	print("\n[Bucket B: Mid/Late Built Archetype Decks vs Zone 2/3 Bosses]")
-	print("Core         | Encounter           | Win%   | AvgHP% | AvgEP | AvgTurns | OD/r | Col/r | React/r | RedHit/Dodge")
-	print("-------------|---------------------|--------|--------|-------|----------|------|-------|---------|-------------")
-
-	var built_encs: Array[String] = ["z2_boss_smelter", "z2_boss_phase_hunter", "z3_boss_arbiter"]
-	for core_id: String in cores:
+	var cells: Array[Dictionary] = []
+	for core_id: String in CORES:
+		for enc_id: String in Z1_ENCS:
+			cells.append({ "bucket": "A", "core": core_id, "enc": enc_id, "deck": [], "mods": [] as Array[String], "seed_base": 10000 })
+	for core_id: String in CORES:
 		var cfg: Dictionary = _build_archetype(gd, core_id)
-		var deck: Array = cfg["deck"] as Array
-		var mods: Array[String] = cfg["modules"] as Array[String]
-		for enc_id: String in built_encs:
-			_run_bucket(gd, bot, core_id, enc_id, deck, mods, 50000)
+		for enc_id: String in BUILT_ENCS:
+			cells.append({ "bucket": "B", "core": core_id, "enc": enc_id, "deck": cfg["deck"] as Array, "mods": cfg["modules"] as Array[String], "seed_base": 50000 })
 
-	print("\nSimulation complete.")
+	var trials: int = _parse_trials()
+	if trials <= 0:
+		trials = cells.size() * RUNS_PER_BUCKET
+	print("=== Card Rogue Headless Balance Simulator (total battles = %d over %d cells) ===" % [trials, cells.size()])
+
+	var per_cell: Array[Dictionary] = []
+	for _c: int in range(cells.size()):
+		per_cell.append(_new_acc())
+	var crashes: int = 0
+	for i: int in range(trials):
+		var ci: int = i % cells.size()
+		var cell: Dictionary = cells[ci]
+		var rep: int = int(float(i - ci) / float(cells.size()))
+		var core_id: String = str(cell["core"])
+		var enc_id: String = str(cell["enc"])
+		var seed_val: int = int(cell["seed_base"]) + rep * 97 + core_id.hash() % 1000 + enc_id.hash() % 1000
+		var eng: BattleEngine = BattleEngine.create_battle(gd, enc_id, core_id, seed_val, cell["deck"] as Array, cell["mods"] as Array[String])
+		if eng == null:
+			crashes += 1
+			continue
+		bot.play_battle(eng)
+		var zone_errs: Array[String] = eng.state.check_zone_invariant()
+		if not zone_errs.is_empty():
+			crashes += 1
+			push_error("ZONE INVARIANT %s/%s seed %d: %s" % [core_id, enc_id, seed_val, str(zone_errs)])
+		_accumulate(per_cell[ci], eng.state)
+
+	print("\nCore         | Encounter            | N  | Win%   | AvgHP% | AvgEP | AvgTurns | Pursuit/r | Pursuit% | OD/r | Col/r | React/r | RedHit/Dodge")
+	print("-------------|----------------------|----|--------|--------|-------|----------|-----------|----------|------|-------|---------|-------------")
+	for ci: int in range(cells.size()):
+		var acc: Dictionary = per_cell[ci]
+		if int(acc["n"]) == 0:
+			continue
+		_print_row("%-12s | %-20s" % [str(cells[ci]["core"]), str(cells[ci]["enc"])], acc)
+
+	print("\n[Aggregates]")
+	var total: Dictionary = _new_acc()
+	var by_bucket: Dictionary = {}
+	var by_core: Dictionary = {}
+	var by_zone: Dictionary = {}
+	for ci: int in range(cells.size()):
+		var acc: Dictionary = per_cell[ci]
+		var zone_key: String = "Zone %d" % int(roundf(float(gd.get_encounter(str(cells[ci]["enc"])).get("zone", 1))))
+		_merge(total, acc)
+		_merge(_bucket_acc(by_bucket, "Bucket %s" % str(cells[ci]["bucket"])), acc)
+		_merge(_bucket_acc(by_core, str(cells[ci]["core"])), acc)
+		_merge(_bucket_acc(by_zone, zone_key), acc)
+	for k: Variant in by_bucket.keys():
+		_print_row("%-35s" % str(k), by_bucket[k] as Dictionary)
+	for k: Variant in by_zone.keys():
+		_print_row("%-35s" % str(k), by_zone[k] as Dictionary)
+	for k: Variant in by_core.keys():
+		_print_row("%-35s" % str(k), by_core[k] as Dictionary)
+	_print_row("%-35s" % "ALL", total)
+	print("\nTotals: battles=%d wins=%d crashes/invariant_errors=%d pursuits=%d enemy_actions=%d" % [
+		int(total["n"]), int(total["wins"]), crashes, int(total["pursuits"]), int(total["enemy_actions"]),
+	])
+	print("Simulation complete.")
 	quit(0)
+
+
+func _parse_trials() -> int:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--trials="):
+			return int(a.get_slice("=", 1))
+	return 0
+
+
+func _new_acc() -> Dictionary:
+	return {
+		"n": 0, "wins": 0, "hp_pct": 0.0, "ep": 0.0, "turns": 0.0,
+		"od": 0.0, "col": 0.0, "react": 0.0, "rh": 0.0, "rd": 0.0,
+		"pursuits": 0, "enemy_actions": 0,
+	}
+
+
+func _bucket_acc(map: Dictionary, key: String) -> Dictionary:
+	if not map.has(key):
+		map[key] = _new_acc()
+	return map[key] as Dictionary
+
+
+func _accumulate(acc: Dictionary, st: BattleState) -> void:
+	acc["n"] = int(acc["n"]) + 1
+	if st.result == "victory":
+		acc["wins"] = int(acc["wins"]) + 1
+		acc["hp_pct"] = float(acc["hp_pct"]) + (float(st.player_hp) / float(st.player_max_hp)) * 100.0
+		acc["ep"] = float(acc["ep"]) + float(st.ep)
+		acc["turns"] = float(acc["turns"]) + float(st.turn)
+	acc["od"] = float(acc["od"]) + float(st.stats_overdrives)
+	acc["col"] = float(acc["col"]) + float(st.stats_collisions)
+	acc["react"] = float(acc["react"]) + float(st.stats_reactions)
+	acc["rh"] = float(acc["rh"]) + float(st.stats_red_box_hit)
+	acc["rd"] = float(acc["rd"]) + float(st.stats_red_box_dodged)
+	acc["pursuits"] = int(acc["pursuits"]) + st.stats_pursuits
+	acc["enemy_actions"] = int(acc["enemy_actions"]) + st.stats_enemy_actions
+
+
+func _merge(dst: Dictionary, src: Dictionary) -> void:
+	for k: Variant in src.keys():
+		if typeof(src[k]) == TYPE_INT:
+			dst[k] = int(dst[k]) + int(src[k])
+		else:
+			dst[k] = float(dst[k]) + float(src[k])
+
+
+func _print_row(label: String, acc: Dictionary) -> void:
+	var n: int = int(acc["n"])
+	if n <= 0:
+		return
+	var wins: int = int(acc["wins"])
+	var nf: float = float(n)
+	var wf: float = float(maxi(1, wins))
+	var acts: int = int(acc["enemy_actions"])
+	var pursuit_pct: float = (float(int(acc["pursuits"])) / float(acts)) * 100.0 if acts > 0 else 0.0
+	print("%s | %2d | %5.1f%% | %5.1f%% | %5.2f | %8.2f | %9.2f | %7.1f%% | %4.2f | %5.2f | %7.2f | %4.1f / %4.1f" % [
+		label, n, float(wins) / nf * 100.0,
+		float(acc["hp_pct"]) / wf if wins > 0 else 0.0,
+		float(acc["ep"]) / wf if wins > 0 else 0.0,
+		float(acc["turns"]) / wf if wins > 0 else 0.0,
+		float(int(acc["pursuits"])) / nf, pursuit_pct,
+		float(acc["od"]) / nf, float(acc["col"]) / nf, float(acc["react"]) / nf,
+		float(acc["rh"]) / nf, float(acc["rd"]) / nf,
+	])
 
 
 func _build_archetype(gd: GameData, core_id: String) -> Dictionary:
@@ -78,49 +193,3 @@ func _build_archetype(gd: GameData, core_id: String) -> Dictionary:
 		mods = ["phase_capacitor", "entropy_expander"]
 
 	return { "deck": deck, "modules": mods }
-
-
-func _run_bucket(
-	gd: GameData,
-	bot: StrategyBot,
-	core_id: String,
-	enc_id: String,
-	deck: Array,
-	mods: Array[String],
-	seed_base: int
-) -> void:
-	var wins: int = 0
-	var sum_hp_pct: float = 0.0
-	var sum_ep: float = 0.0
-	var sum_turns: float = 0.0
-	var sum_od: float = 0.0
-	var sum_col: float = 0.0
-	var sum_react: float = 0.0
-	var sum_rh: float = 0.0
-	var sum_rd: float = 0.0
-
-	for i: int in range(RUNS_PER_BUCKET):
-		var seed_val: int = seed_base + i * 97 + core_id.hash() % 1000 + enc_id.hash() % 1000
-		var eng: BattleEngine = BattleEngine.create_battle(gd, enc_id, core_id, seed_val, deck, mods)
-		bot.play_battle(eng)
-		var st: BattleState = eng.state
-		if st.result == "victory":
-			wins += 1
-			sum_hp_pct += (float(st.player_hp) / float(st.player_max_hp)) * 100.0
-			sum_ep += float(st.ep)
-			sum_turns += float(st.turn)
-		sum_od += float(st.stats_overdrives)
-		sum_col += float(st.stats_collisions)
-		sum_react += float(st.stats_reactions)
-		sum_rh += float(st.stats_red_box_hit)
-		sum_rd += float(st.stats_red_box_dodged)
-
-	var win_pct: float = (float(wins) / float(RUNS_PER_BUCKET)) * 100.0
-	var avg_hp: float = sum_hp_pct / float(wins) if wins > 0 else 0.0
-	var avg_ep: float = sum_ep / float(wins) if wins > 0 else 0.0
-	var avg_t: float = sum_turns / float(wins) if wins > 0 else 0.0
-	var n: float = float(RUNS_PER_BUCKET)
-	print("%-12s | %-19s | %5.1f%% | %5.1f%% | %5.2f | %8.2f | %4.2f | %5.2f | %7.2f | %4.1f / %4.1f" % [
-		core_id, enc_id, win_pct, avg_hp, avg_ep, avg_t,
-		sum_od / n, sum_col / n, sum_react / n, sum_rh / n, sum_rd / n
-	])
