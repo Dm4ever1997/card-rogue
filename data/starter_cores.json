@@ -1,0 +1,82 @@
+{
+  "version": "1.0",
+  "shared_base_cards": ["pulse", "pulse", "backdraft", "backdraft", "hard_shell", "phase_blink"],
+  "cores": [
+    {
+      "id": "furnace",
+      "name": "熔炉核心",
+      "default_element": "thermal",
+      "passive_id": "furnace_heat_ramp",
+      "passive_desc": "每次铺设/重叠火、氧格或热涌/富氧星象时，过载 +10% 且本场所有点燃伤害永久 +50。",
+      "starter_deck": [
+        "pulse",
+        "pulse",
+        "backdraft",
+        "backdraft",
+        "hard_shell",
+        "phase_blink",
+        "compressed_oxygen",
+        "igniter_fuse",
+        "ember_spark",
+        "tinder_boost"
+      ]
+    },
+    {
+      "id": "catapult",
+      "name": "弹射核心",
+      "default_element": "kinetic",
+      "passive_id": "catapult_collision_draw",
+      "passive_desc": "每回合首次触发撞墙/撞人时回复 1 EP + 抽 1 张牌；所有碰撞伤害 +200。",
+      "starter_deck": [
+        "pulse",
+        "pulse",
+        "backdraft",
+        "backdraft",
+        "hard_shell",
+        "phase_blink",
+        "force_wall_card",
+        "rocket_punch",
+        "momentum_rush",
+        "accel_track_card"
+      ]
+    },
+    {
+      "id": "singularity",
+      "name": "奇点核心",
+      "default_element": "gravity",
+      "passive_id": "singularity_collapse_mark",
+      "passive_desc": "敌人每被拉动 1 格或回合初身处重力井，叠 1 层坍缩（受下次重力/真伤 +20%，上限 4 层）。",
+      "starter_deck": [
+        "pulse",
+        "pulse",
+        "backdraft",
+        "backdraft",
+        "hard_shell",
+        "phase_blink",
+        "micro_well",
+        "gravity_siphon",
+        "crushing_drop",
+        "pull_tether"
+      ]
+    },
+    {
+      "id": "phase_prism",
+      "name": "相变核心",
+      "default_element": "kinetic",
+      "passive_id": "prism_free_first_shift",
+      "passive_desc": "每回合首次切换主元素免费（0 EP）；每次切态使手牌随机 1 张形态牌本回合 -1 费并抽 1 张（限 2 次/回合）。",
+      "starter_deck": [
+        "pulse",
+        "pulse",
+        "backdraft",
+        "backdraft",
+        "hard_shell",
+        "phase_blink",
+        "instant_shift",
+        "tri_prism",
+        "resonance",
+        "insulation_tape"
+      ]
+    }
+  ]
+}

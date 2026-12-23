@@ -1,0 +1,16 @@
+{
+  "version": "1.0",
+  "levels": [
+    { "level": 0, "name": "A0 标准", "desc": "标准平衡曲线，无额外惩罚。", "enemy_hp_pct": 100, "enemy_dmg_pct": 100, "boss_hp_pct": 100, "elite_shield_bonus": 0, "start_overload": 0, "start_residue": 0, "shop_price_pct": 100, "heal_mult_pct": 100 },
+    { "level": 1, "name": "A1 高压", "desc": "普通与精英敌人生命 +10%。", "enemy_hp_pct": 110, "enemy_dmg_pct": 100, "boss_hp_pct": 100, "elite_shield_bonus": 0, "start_overload": 0, "start_residue": 0, "shop_price_pct": 100, "heal_mult_pct": 100 },
+    { "level": 2, "name": "A2 锐锋", "desc": "全部敌人攻击伤害 +10%。", "enemy_hp_pct": 110, "enemy_dmg_pct": 110, "boss_hp_pct": 100, "elite_shield_bonus": 0, "start_overload": 0, "start_residue": 0, "shop_price_pct": 100, "heal_mult_pct": 100 },
+    { "level": 3, "name": "A3 装甲", "desc": "精英敌人开场额外 +400 护盾。", "enemy_hp_pct": 110, "enemy_dmg_pct": 110, "boss_hp_pct": 100, "elite_shield_bonus": 400, "start_overload": 0, "start_residue": 0, "shop_price_pct": 100, "heal_mult_pct": 100 },
+    { "level": 4, "name": "A4 紧缩", "desc": "商店价格 +15%。", "enemy_hp_pct": 110, "enemy_dmg_pct": 110, "boss_hp_pct": 100, "elite_shield_bonus": 400, "start_overload": 0, "start_residue": 0, "shop_price_pct": 115, "heal_mult_pct": 100 },
+    { "level": 5, "name": "A5 炙热", "desc": "每场战斗开局初始过载 +15%。", "enemy_hp_pct": 115, "enemy_dmg_pct": 110, "boss_hp_pct": 110, "elite_shield_bonus": 400, "start_overload": 1500, "start_residue": 0, "shop_price_pct": 115, "heal_mult_pct": 100 },
+    { "level": 6, "name": "A6 劣愈", "desc": "战间修复效率降至 75%。", "enemy_hp_pct": 115, "enemy_dmg_pct": 115, "boss_hp_pct": 110, "elite_shield_bonus": 400, "start_overload": 1500, "start_residue": 0, "shop_price_pct": 115, "heal_mult_pct": 75 },
+    { "level": 7, "name": "A7 残渣", "desc": "每场战斗开局洗入 1 张过热残渣。", "enemy_hp_pct": 115, "enemy_dmg_pct": 115, "boss_hp_pct": 115, "elite_shield_bonus": 500, "start_overload": 1500, "start_residue": 1, "shop_price_pct": 115, "heal_mult_pct": 75 },
+    { "level": 8, "name": "A8 狂啸", "desc": "敌人生命 +25%，伤害 +20%。", "enemy_hp_pct": 125, "enemy_dmg_pct": 120, "boss_hp_pct": 120, "elite_shield_bonus": 600, "start_overload": 2000, "start_residue": 1, "shop_price_pct": 120, "heal_mult_pct": 75 },
+    { "level": 9, "name": "A9 终压", "desc": "Boss 生命 +30%，商店价格 +25%。", "enemy_hp_pct": 125, "enemy_dmg_pct": 125, "boss_hp_pct": 130, "elite_shield_bonus": 700, "start_overload": 2500, "start_residue": 1, "shop_price_pct": 125, "heal_mult_pct": 70 },
+    { "level": 10, "name": "A10 极限", "desc": "敌人全面强化，开局初始过载 +30%。", "enemy_hp_pct": 135, "enemy_dmg_pct": 130, "boss_hp_pct": 140, "elite_shield_bonus": 800, "start_overload": 3000, "start_residue": 1, "shop_price_pct": 125, "heal_mult_pct": 65 }
+  ]
+}

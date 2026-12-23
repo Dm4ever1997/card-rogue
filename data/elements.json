@@ -1,0 +1,51 @@
+{
+  "version": "1.0",
+  "shift_ep_cost": 1,
+  "weak_mult_pct": 150,
+  "resist_mult_pct": 50,
+  "elements": [
+    {
+      "id": "kinetic",
+      "name": "动能",
+      "power_coef_pct": 100,
+      "color": "#58A6FF",
+      "identity": "弹珠撞击 / 位移连击",
+      "phase_shift": {
+        "id": "momentum",
+        "name": "冲量",
+        "push_pull_bonus": 1,
+        "collision_mult_pct": 200,
+        "desc": "本回合下 1 张位移牌距离 +1，且本回合所有碰撞伤害 ×200%。"
+      }
+    },
+    {
+      "id": "thermal",
+      "name": "热能",
+      "power_coef_pct": 100,
+      "color": "#FF6B4A",
+      "identity": "灼烧蔓延 / 氧火核爆",
+      "phase_shift": {
+        "id": "flare",
+        "name": "燃跃",
+        "trigger_burn_pct": 100,
+        "next_attack_tile": "fire",
+        "next_attack_tile_turns": 2,
+        "desc": "立即结算 1 次全场点燃伤害（不耗回合），且下 1 张攻击/形态牌命中额外铺火 2 回合。"
+      }
+    },
+    {
+      "id": "gravity",
+      "name": "重力",
+      "power_coef_pct": 100,
+      "color": "#B072FF",
+      "identity": "奇点吸拽 / 破盾压制",
+      "phase_shift": {
+        "id": "collapse_shift",
+        "name": "塌缩",
+        "next_attack_ignore_shield": true,
+        "well_pull_range": 1,
+        "desc": "下 1 张攻击/形态牌完全无视护盾，且场上所有重力井/奇点井将相邻 1 格内敌人吸近 1 格。"
+      }
+    }
+  ]
+}

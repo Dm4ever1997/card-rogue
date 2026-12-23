@@ -1,0 +1,19 @@
+# Godot 4 generated cache & exports
+.godot/
+*.log
+*.translation
+export_presets.cfg
+
+# OS / Editor clutter
+.DS_Store
+Icon?
+
+# Non-runtime art drafts & raw white-background source intermediates
+assets/art/archive/
+assets/art/proof_v2/
+assets/art/units_raw/
+assets/art/ui/raw/
+assets/art/ui/card_frame_*.png
+assets/art/ui/card_frame_*.png.import
+!assets/art/ui/card_frame_*_cutout.png
+!assets/art/ui/card_frame_*_cutout.png.import

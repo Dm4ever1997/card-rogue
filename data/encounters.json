@@ -1,0 +1,193 @@
+{
+  "version": "1.0",
+  "run_config": {
+    "player_base_hp": 6500,
+    "player_base_ep_max": 4,
+    "player_start_tile": 1,
+    "draw_turn_1": 5,
+    "draw_per_turn": 3,
+    "hand_cap": 10,
+    "max_manual_discard": 2,
+    "max_summons": 2,
+    "max_queue_steps": 100,
+    "shield_cap": 0,
+    "overload_max": 10000,
+    "critical_threshold": 6000,
+    "critical_elem_bonus_pct": 35,
+    "critical_reaction_bonus_pct": 50,
+    "overdrive_shockwave_dmg": 400,
+    "overdrive_shockwave_range": 2,
+    "overdrive_shockwave_push": 1,
+    "overdrive_draw": 2,
+    "overdrive_cost_minus": 1,
+    "overdrive_out_mult_pct": 200,
+    "overdrive_in_mult_pct": 200,
+    "total_zones": 3,
+    "total_nodes": 13,
+    "ascension_levels": 10,
+    "zones": [
+      {
+        "zone": 1,
+        "weather_pool": "zone_1",
+        "nodes": ["normal", "elite_or_event", "shop_or_bench", "normal", "boss"],
+        "boss_candidates": ["boss_sweeper"]
+      },
+      {
+        "zone": 2,
+        "branch_weather_pools": ["zone_2_thermal", "zone_2_kinetic_gravity"],
+        "nodes": ["normal", "bench_copy", "elite", "shop", "boss"],
+        "boss_candidates": ["boss_smelter", "boss_phase_hunter"]
+      },
+      {
+        "zone": 3,
+        "weather_pool": "zone_3",
+        "nodes": ["elite", "shop", "boss"],
+        "boss_candidates": ["boss_arbiter"]
+      }
+    ]
+  },
+  "encounters": [
+    {
+      "id": "z1_riot_pair",
+      "name": "防暴双兵",
+      "zone": 1,
+      "tier": "normal",
+      "weather_pool": "zone_1",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "riot_unit", "tile": 3 },
+        { "enemy_id": "riot_unit", "tile": 4 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 5 }
+      ]
+    },
+    {
+      "id": "z1_alley_ambush",
+      "name": "巷口夹击",
+      "zone": 1,
+      "tier": "normal",
+      "weather_pool": "zone_1",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "raider_unit", "tile": 3 },
+        { "enemy_id": "hound_unit", "tile": 4 }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "z1_steam_elite",
+      "name": "蒸汽精英",
+      "zone": 1,
+      "tier": "elite",
+      "weather_pool": "zone_1",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "steam_walker", "tile": 4 },
+        { "enemy_id": "riot_unit", "tile": 3 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 5 }
+      ]
+    },
+    {
+      "id": "z1_boss_sweeper",
+      "name": "区域1首领·巨型清扫机",
+      "zone": 1,
+      "tier": "boss",
+      "weather_pool": "zone_1",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "boss_sweeper", "tile": 3 },
+        { "enemy_id": "mortar_unit", "tile": 5 }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "z2_mortar_squad",
+      "name": "炮火防线",
+      "zone": 2,
+      "tier": "normal",
+      "weather_pool": "zone_2_thermal",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "hound_unit", "tile": 3 },
+        { "enemy_id": "mortar_unit", "tile": 5 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 4 }
+      ]
+    },
+    {
+      "id": "z2_rail_elite",
+      "name": "磁轨精英",
+      "zone": 2,
+      "tier": "elite",
+      "weather_pool": "zone_2_kinetic_gravity",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "rail_enforcer", "tile": 4 },
+        { "enemy_id": "raider_unit", "tile": 3 }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "z2_boss_smelter",
+      "name": "区域2首领·天穹熔炉核",
+      "zone": 2,
+      "tier": "boss",
+      "weather_pool": "zone_2_thermal",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "boss_smelter", "tile": 4 },
+        { "enemy_id": "riot_unit", "tile": 3 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 5 }
+      ]
+    },
+    {
+      "id": "z2_boss_phase_hunter",
+      "name": "区域2首领·相位猎手",
+      "zone": 2,
+      "tier": "boss",
+      "weather_pool": "zone_2_kinetic_gravity",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "boss_phase_hunter", "tile": 4 },
+        { "enemy_id": "mortar_unit", "tile": 5 }
+      ],
+      "obstacles": []
+    },
+    {
+      "id": "z3_dual_elite",
+      "name": "双精英封锁",
+      "zone": 3,
+      "tier": "elite",
+      "weather_pool": "zone_3",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "rail_enforcer", "tile": 3 },
+        { "enemy_id": "steam_walker", "tile": 4 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 5 }
+      ]
+    },
+    {
+      "id": "z3_boss_arbiter",
+      "name": "终局首领·仲裁者",
+      "zone": 3,
+      "tier": "boss",
+      "weather_pool": "zone_3",
+      "player_tile": 1,
+      "enemies": [
+        { "enemy_id": "boss_arbiter", "tile": 4 },
+        { "enemy_id": "mortar_unit", "tile": 5 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 3 }
+      ]
+    }
+  ]
+}

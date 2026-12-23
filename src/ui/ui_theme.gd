@@ -1,0 +1,348 @@
+class_name UiTheme
+extends RefCounted
+
+const COL_BG: Color = Color("#0D1117")
+const COL_PANEL: Color = Color("#171D26")
+const COL_PANEL_ALT: Color = Color("#212936")
+const COL_BORDER: Color = Color("#8C6B43")
+const COL_BORDER_DIM: Color = Color("#46423A")
+const COL_TEXT: Color = Color("#EFE7D6")
+const COL_MUTED: Color = Color("#A89F8F")
+
+const COL_KINETIC: Color = Color("#68B5E8")
+const COL_THERMAL: Color = Color("#FF7A3D")
+const COL_GRAVITY: Color = Color("#A78BFA")
+const COL_UNIVERSAL: Color = Color("#D6CFC2")
+const COL_FORM: Color = Color("#C2B8A3")
+
+const COL_DANGER: Color = Color("#E5484D")
+const COL_TARGET: Color = Color("#34D399")
+const COL_CRITICAL: Color = Color("#F59E0B")
+const COL_OVERDRIVE: Color = Color("#D93829")
+const COL_GOLD: Color = Color("#F2A83B")
+const COL_FOCUS: Color = Color("#F2A83B")
+
+
+static func build_theme() -> Theme:
+	var th: Theme = Theme.new()
+	var sys_font: SystemFont = SystemFont.new()
+	sys_font.font_names = PackedStringArray([
+		"PingFang SC",
+		"Hiragino Sans GB",
+		"Heiti SC",
+		"STHeiti",
+		"Arial Unicode MS",
+	])
+	th.default_font = sys_font
+	th.default_font_size = 14
+
+	th.set_color("font_color", "Label", COL_TEXT)
+	th.set_color("font_color", "Button", COL_TEXT)
+	th.set_color("font_hover_color", "Button", Color("#FFF8EB"))
+	th.set_color("font_pressed_color", "Button", Color("#FFF8EB"))
+	th.set_color("font_focus_color", "Button", Color("#FFF8EB"))
+	th.set_color("font_disabled_color", "Button", Color("#6B665D"))
+
+	th.set_stylebox("panel", "PanelContainer", make_forge_panel(0.90, COL_BORDER, 8))
+	th.set_stylebox("normal", "Button", make_brass_button(Color("#1D232E"), Color("#6C5639"), 7))
+	th.set_stylebox("hover", "Button", make_brass_button(Color("#2F261B"), COL_GOLD, 7))
+	th.set_stylebox("pressed", "Button", make_brass_button(Color("#443018"), COL_GOLD, 7))
+	th.set_stylebox("focus", "Button", make_brass_button(Color("#2D251C"), COL_GOLD, 7))
+	th.set_stylebox("disabled", "Button", make_box(Color("#11151D"), Color("#343330"), 1, 7, 10, 5))
+
+	var pb_bg: StyleBoxFlat = make_box(Color("#090C11"), Color("#4B4236"), 1, 4, 0, 0)
+	var pb_fill: StyleBoxFlat = make_box(Color("#2EA075"), Color("#2EA075"), 0, 4, 0, 0)
+	th.set_stylebox("background", "ProgressBar", pb_bg)
+	th.set_stylebox("fill", "ProgressBar", pb_fill)
+	th.set_color("font_color", "ProgressBar", COL_TEXT)
+	return th
+
+
+static func make_box(
+	bg: Color,
+	border: Color,
+	border_w: int = 2,
+	radius: int = 8,
+	pad_h: int = 8,
+	pad_v: int = 6
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = border
+	sb.set_border_width_all(border_w)
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = float(pad_h)
+	sb.content_margin_right = float(pad_h)
+	sb.content_margin_top = float(pad_v)
+	sb.content_margin_bottom = float(pad_v)
+	return sb
+
+
+static func make_forge_panel(
+	alpha: float = 0.88,
+	border_col: Color = COL_BORDER,
+	radius: int = 8,
+	pad_h: int = 10,
+	pad_v: int = 8
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(Color(0.08, 0.10, 0.14, alpha), border_col, 1, radius, pad_h, pad_v)
+	sb.border_width_top = 2
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
+	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0.0, 2.0)
+	return sb
+
+
+static func make_brass_button(
+	bg: Color,
+	border: Color,
+	radius: int = 7,
+	pad_h: int = 10,
+	pad_v: int = 5
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(bg, border, 1, radius, pad_h, pad_v)
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.42)
+	sb.shadow_size = 3
+	sb.shadow_offset = Vector2(0.0, 1.0)
+	return sb
+
+
+static func make_pill_badge(bg: Color, border: Color, pad_h: int = 7, pad_v: int = 2) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(bg, border, 1, 10, pad_h, pad_v)
+	return sb
+
+
+static func make_tooltip_box(border_col: Color = COL_BORDER) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(Color(0.06, 0.08, 0.11, 0.96), border_col, 2, 8, 10, 8)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
+	sb.shadow_size = 10
+	sb.shadow_offset = Vector2(0.0, 4.0)
+	return sb
+
+
+static func format_card_compact_desc(cdef: Dictionary) -> String:
+	var raw: String = str(cdef.get("desc", "")).strip_edges()
+	var prefixes: Array[String] = [
+		"通用·消耗：", "状态·消耗：", "通用：", "热能：", "动能：", "重力：",
+	]
+	for p: String in prefixes:
+		if raw.begins_with(p):
+			raw = raw.substr(p.length())
+			break
+	# Remove verbose example parentheses on compact card face
+	var ex_idx: int = raw.find("（例：")
+	if ex_idx >= 0:
+		var end_idx: int = raw.find("）", ex_idx)
+		if end_idx >= 0:
+			raw = raw.left(ex_idx) + raw.substr(end_idx + 1)
+	raw = raw.replace("；按主元素附加效果。", "；按主元素附加。")
+	raw = raw.replace("按主元素附加击退/点燃铺火/削盾铺井。", "按元素击退/点燃/铺井")
+	raw = raw.replace("额外点燃 1 回合。", "额外点燃1T。")
+	raw = raw.replace("（遇氧或叠火直接触发反应/升阶）", "(遇氧爆燃/叠火升熔岩)")
+	raw = raw.replace("（无盾目标 +50%）", "(无盾+50%)")
+	raw = raw.replace("（目标在井内则翻倍）", "(井内翻倍)")
+	raw = raw.replace("（单场限 1 次）", "(限1次)")
+	return raw.strip_edges()
+
+
+static func extract_keywords(cdef: Dictionary, mutations: Array[String], gd: GameData) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var seen: Dictionary[String, bool] = {}
+	var desc: String = str(cdef.get("desc", ""))
+	var ops_txt: String = JSON.stringify(cdef.get("ops", []))
+	var check_blob: String = desc + " " + ops_txt
+
+	var add_kw: Callable = func(key: String, title: String, col: Color, body: String) -> void:
+		if not seen.has(key):
+			seen[key] = true
+			out.append({ "title": title, "color": col, "desc": body })
+
+	if check_blob.contains("overload") or check_blob.contains("过载"):
+		add_kw.call("overload", "过载 / 临界 / 狂暴", COL_CRITICAL, "60% 临界增伤(+35%/反应+50%)；满 100% 触发失控狂暴：伤×2、全牌-1费，但碎盾且受伤×2。")
+	if check_blob.contains("burn") or check_blob.contains("点燃"):
+		add_kw.call("burn", "点燃", COL_THERMAL, "敌方回合初受到持续灼烧；可被「爆燃」引爆或被位移拖出火势助推。")
+	if check_blob.contains("fire") or check_blob.contains("火格") or check_blob.contains("铺火"):
+		add_kw.call("fire", "火格 / 熔岩 / 爆燃", COL_THERMAL, "叠火升熔岩(800真伤)；遇氧气立刻触发爆燃(1000真伤+溅射500)。")
+	if check_blob.contains("oxygen") or check_blob.contains("氧气"):
+		add_kw.call("oxygen", "压缩氧气", Color("#38BDF8"), "无直接伤害，遇火格或点燃即爆燃消耗氧气。")
+	if check_blob.contains("gravity_well") or check_blob.contains("重力井"):
+		add_kw.call("well", "重力井 / 奇点井", COL_GRAVITY, "踏入急停并压伤、禁位移、受重力伤×150%；叠井升奇点井。")
+	if check_blob.contains("accel_rail") or check_blob.contains("加速轨"):
+		add_kw.call("rail", "加速轨 / 超导轨", COL_KINETIC, "被推拉踏上额外滑行 +1 格；叠放升超导轨(+2 格并附加 300 伤)。")
+	if check_blob.contains("weaken") or check_blob.contains("虚弱"):
+		add_kw.call("weaken", "虚弱", Color("#FCD34D"), "目标造成的攻击伤害降低 30%。")
+	if check_blob.contains("rewrite_weather") or check_blob.contains("星象"):
+		add_kw.call("weather", "星象超频", COL_GOLD, "改写为当前相同星象时，触发 2 回合超频强化形态。")
+	if bool(cdef.get("exhaust", false)):
+		add_kw.call("exhaust", "消耗", COL_DANGER, "打出后移出本场战斗循环，进入消耗堆。")
+	if check_blob.contains("summon") or check_blob.contains("召唤"):
+		add_kw.call("summon", "轨道召唤 (上限2)", COL_GOLD, "悬浮于我方轨道，每回合初自动触发效果；超出上限替换最早单位。")
+
+	if gd != null:
+		for mid: String in mutations:
+			var mdef: Dictionary = gd.get_mutation(mid)
+			add_kw.call("mut_" + mid, "变异·%s" % str(mdef.get("name", mid)), Color("#FDE68A"), str(mdef.get("desc", "")))
+	return out
+
+
+static func element_color(elem: String) -> Color:
+	if elem == "kinetic":
+		return COL_KINETIC
+	if elem == "thermal":
+		return COL_THERMAL
+	if elem == "gravity":
+		return COL_GRAVITY
+	if elem == "form":
+		return COL_FORM
+	return COL_UNIVERSAL
+
+
+static func element_cn(elem: String) -> String:
+	if elem == "kinetic":
+		return "动能"
+	if elem == "thermal":
+		return "热能"
+	if elem == "gravity":
+		return "重力"
+	if elem == "form":
+		return "形态"
+	return "通用"
+
+
+static func category_cn(cat: String) -> String:
+	match cat:
+		"attack":
+			return "攻击"
+		"defense":
+			return "防御"
+		"buff":
+			return "增幅"
+		"special":
+			return "特殊"
+		"summon":
+			return "召唤"
+		"status":
+			return "状态"
+		_:
+			return cat
+
+
+static func range_cn(rng: String) -> String:
+	match rng:
+		"close":
+			return "近距1-2"
+		"mid":
+			return "中距1-4"
+		"global":
+			return "全图"
+		_:
+			return rng
+
+
+static func tile_badge_text(te: Dictionary) -> String:
+	var kind: String = str(te.get("kind", ""))
+	if kind == "":
+		return ""
+	var turns: int = int(te.get("turns", 0))
+	var tier: int = int(te.get("tier", 1))
+	if bool(te.get("molten_cage", false)):
+		var bonus: int = int(te.get("cage_bonus_dmg", 0))
+		return "熔核囚笼 %dT (+%d)" % [turns, bonus]
+	match kind:
+		"fire":
+			return "火格 %dT" % turns
+		"lava":
+			return "熔岩 %dT" % turns
+		"oxygen":
+			return "高压氧 %dT" % turns if tier >= 2 else "氧气 %dT" % turns
+		"gravity_well":
+			return "重力井 %dT" % turns
+		"singularity_well":
+			return "奇点井 %dT" % turns
+		"accel_rail":
+			return "超导轨 %dT" % turns if tier >= 2 else "加速轨 %dT" % turns
+		_:
+			return "%s %dT" % [kind, turns]
+
+
+static func tile_badge_color(te: Dictionary) -> Color:
+	var kind: String = str(te.get("kind", ""))
+	if bool(te.get("molten_cage", false)):
+		return Color("#F97316")
+	match kind:
+		"fire", "lava":
+			return COL_THERMAL
+		"oxygen":
+			return Color("#38BDF8")
+		"gravity_well", "singularity_well":
+			return COL_GRAVITY
+		"accel_rail":
+			return COL_KINETIC
+		_:
+			return COL_MUTED
+
+
+static func phase_bonus_cn(bonus_id: String) -> String:
+	match bonus_id:
+		"momentum":
+			return "冲量(位移+1/撞伤×2)"
+		"flare":
+			return "燃跃(下击铺火)"
+		"collapse_shift":
+			return "塌缩(下击无视盾)"
+		_:
+			return "无"
+
+
+static func summon_cn(summon_id: String) -> String:
+	match summon_id:
+		"ember_furnace":
+			return "余烬炉"
+		"sentry_drone":
+			return "哨兵机"
+		"gravity_beacon":
+			return "重力信标"
+		_:
+			return summon_id
+
+
+static func weather_badge_color(wid: String) -> Color:
+	if wid.begins_with("hyper_") or wid == "solar_storm" or wid == "tempest" or wid == "event_horizon" or wid == "absolute_zero" or wid == "prism_aurora":
+		return COL_GOLD
+	match wid:
+		"heatwave", "rich_oxygen":
+			return COL_THERMAL
+		"gale":
+			return COL_KINETIC
+		"heavy_gravity":
+			return COL_GRAVITY
+		"cold_snap":
+			return Color("#60A5FA")
+		"aurora":
+			return Color("#F472B6")
+		_:
+			return COL_MUTED
+
+
+static func weather_short_tag(wdef: Dictionary) -> String:
+	var mults: Dictionary = wdef.get("element_mult_pct", {}) as Dictionary
+	var k: int = int(roundf(float(mults.get("kinetic", 100))))
+	var t: int = int(roundf(float(mults.get("thermal", 100))))
+	var g: int = int(roundf(float(mults.get("gravity", 100))))
+	var wid: String = str(wdef.get("id", ""))
+	if wid == "calm" or wid == "hyper_calm":
+		return "抽+%d" % int(roundf(float(wdef.get("bonus_draw", 1))))
+	if wid == "cold_snap" or wid == "absolute_zero":
+		return "散热/EP-1"
+	if wid == "aurora" or wid == "prism_aurora":
+		return "0费切态"
+	var parts: Array[String] = []
+	if t >= 150:
+		parts.append("热×%.1f" % (float(t) / 100.0))
+	if k >= 150:
+		parts.append("动×%.1f" % (float(k) / 100.0))
+	if g >= 150:
+		parts.append("重×%.1f" % (float(g) / 100.0))
+	return " ".join(parts) if not parts.is_empty() else "常规"

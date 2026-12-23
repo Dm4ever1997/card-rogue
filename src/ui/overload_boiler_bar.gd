@@ -1,0 +1,89 @@
+class_name OverloadBoilerBar
+extends Control
+
+var _fill_display: float = 0.0
+var _target_fill: float = 0.0
+var _in_overdrive: bool = false
+var _is_critical: bool = false
+var _tube_rect: ColorRect = null
+var _tube_mat: ShaderMaterial = null
+var _pct_lbl: Label = null
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	custom_minimum_size = Vector2(142.0, 26.0)
+	size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_build()
+
+
+func _build() -> void:
+	_tube_rect = ColorRect.new()
+	_tube_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tube_rect.anchor_left = 0.04
+	_tube_rect.anchor_right = 0.96
+	_tube_rect.anchor_top = 0.20
+	_tube_rect.anchor_bottom = 0.80
+	var sh: Shader = load("res://src/shaders/overload_tube.gdshader") as Shader
+	if sh != null:
+		_tube_mat = ShaderMaterial.new()
+		_tube_mat.shader = sh
+		_tube_rect.material = _tube_mat
+	add_child(_tube_rect)
+
+	_pct_lbl = Label.new()
+	_pct_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pct_lbl.text = "0%"
+	_pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pct_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pct_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pct_lbl.add_theme_font_size_override("font_size", 10)
+	_pct_lbl.add_theme_color_override("font_color", Color("#FFF8EB"))
+	_pct_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
+	_pct_lbl.add_theme_constant_override("outline_size", 3)
+	add_child(_pct_lbl)
+
+
+func update_overload(overload_val: int, in_overdrive: bool, is_critical: bool) -> void:
+	_target_fill = clampf(float(overload_val) / 10000.0, 0.0, 1.0)
+	_in_overdrive = in_overdrive
+	_is_critical = is_critical
+	var pct: int = int(floor(float(overload_val) / 100.0))
+	if in_overdrive:
+		_pct_lbl.text = "狂暴 ×2 / -1费"
+		_pct_lbl.add_theme_color_override("font_color", Color("#FFE8D6"))
+	elif is_critical:
+		_pct_lbl.text = "临界 %d%%" % pct
+		_pct_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+	else:
+		_pct_lbl.text = "过载 %d%%" % pct
+		_pct_lbl.add_theme_color_override("font_color", Color("#EFE7D6"))
+	if _tube_mat != null:
+		_tube_mat.set_shader_parameter("overdrive", 1.0 if in_overdrive else 0.0)
+		if DisplayServer.get_name() == "headless":
+			_fill_display = _target_fill
+			_tube_mat.set_shader_parameter("fill_ratio", _fill_display)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_fill_display = lerpf(_fill_display, _target_fill, clampf(delta * 8.0, 0.0, 1.0))
+	if _tube_mat != null:
+		_tube_mat.set_shader_parameter("fill_ratio", _fill_display)
+
+
+func _draw() -> void:
+	var r: Rect2 = Rect2(2.0, 4.0, size.x - 4.0, size.y - 8.0)
+	var bd: Color = UiTheme.COL_OVERDRIVE if _in_overdrive else (UiTheme.COL_CRITICAL if _is_critical else Color(0.60, 0.46, 0.28, 0.90))
+	# Brass frame & riveted end-caps wrapping the glass boiler tube
+	draw_rect(r, bd, false, 2.0)
+	draw_rect(Rect2(0.0, 2.0, 7.0, size.y - 4.0), Color("#6E5434"))
+	draw_rect(Rect2(0.0, 2.0, 7.0, size.y - 4.0), Color("#B89156"), false, 1.0)
+	draw_rect(Rect2(size.x - 7.0, 2.0, 7.0, size.y - 4.0), Color("#6E5434"))
+	draw_rect(Rect2(size.x - 7.0, 2.0, 7.0, size.y - 4.0), Color("#B89156"), false, 1.0)
+	draw_circle(Vector2(3.5, 6.0), 1.3, Color("#FDE68A"))
+	draw_circle(Vector2(3.5, size.y - 6.0), 1.3, Color("#FDE68A"))
+	draw_circle(Vector2(size.x - 3.5, 6.0), 1.3, Color("#FDE68A"))
+	draw_circle(Vector2(size.x - 3.5, size.y - 6.0), 1.3, Color("#FDE68A"))

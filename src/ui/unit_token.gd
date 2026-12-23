@@ -1,0 +1,859 @@
+class_name UnitToken
+extends Control
+
+const MESH_COLS: int = 24
+const MESH_ROWS: int = 32
+const HUD_STRIP_H: float = 48.0
+
+static var _shared_mesh: ArrayMesh = null
+
+var entity_kind: String = "enemy" # player | enemy | obstacle
+var uid: int = -1
+var unit_def_id: String = ""
+var size_tiles: int = 1
+var current_tile: int = 0
+
+var _hp: int = 1
+var _max_hp: int = 1
+var _shield: int = 0
+var _dodge: int = 0
+var _element: String = "kinetic"
+var _weak_el: String = ""
+var _resist_el: String = ""
+var _burn_val: int = 0
+var _burn_turns: int = 0
+var _weaken: bool = false
+var _collapse_stacks: int = 0
+var _in_overdrive: bool = false
+var _is_burning: bool = false
+var _anim_t: float = 0.0
+var _anim_phase: float = 0.0
+var _wind_strength: float = 0.35
+var _sprite_tex: Texture2D = null
+var _sprite_aspect: float = 0.76
+var _foot_norm: float = 0.992
+var _intent_kind: String = "" # attack | attack_ff | shield | skill | ""
+var _intent_value: String = ""
+var _intent_col: Color = UiTheme.COL_DANGER
+
+var _aura_particles: Array[Dictionary] = []
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+
+var _mesh_view: Control = null
+var _sprite_mat: ShaderMaterial = null
+var _intent_crest: Control = null
+var _bot_panel: Control = null
+var _name_lbl: Label = null
+var _hp_trail_bar: ProgressBar = null
+var _hp_bar: ProgressBar = null
+var _hp_num_lbl: Label = null
+var _shield_badge: Control = null
+var _status_strip: Control = null
+
+var _move_tween: Tween = null
+var _react_tween: Tween = null
+var _lunge_tween: Tween = null
+var _flash_tween: Tween = null
+var _trail_tween: Tween = null
+var _lunge_lean: float = 0.0
+var _squash_vec: Vector2 = Vector2.ONE
+var _hit_recoil: float = 0.0
+
+
+static func _get_shared_mesh() -> ArrayMesh:
+	if _shared_mesh != null:
+		return _shared_mesh
+	var verts: PackedVector2Array = PackedVector2Array()
+	var uvs: PackedVector2Array = PackedVector2Array()
+	var indices: PackedInt32Array = PackedInt32Array()
+	for r: int in range(MESH_ROWS + 1):
+		var v: float = float(r) / float(MESH_ROWS)
+		for c: int in range(MESH_COLS + 1):
+			var u: float = float(c) / float(MESH_COLS)
+			verts.append(Vector2(u, v))
+			uvs.append(Vector2(u, v))
+	var stride: int = MESH_COLS + 1
+	for r: int in range(MESH_ROWS):
+		for c: int in range(MESH_COLS):
+			var i0: int = r * stride + c
+			var i1: int = i0 + 1
+			var i2: int = i0 + stride
+			var i3: int = i2 + 1
+			indices.append(i0); indices.append(i1); indices.append(i3)
+			indices.append(i0); indices.append(i3); indices.append(i2)
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var am: ArrayMesh = ArrayMesh.new()
+	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	_shared_mesh = am
+	return _shared_mesh
+
+
+static func clear_shared_mesh() -> void:
+	_shared_mesh = null
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	offset_transform_enabled = true
+	pivot_offset_ratio = Vector2(0.5, 0.85)
+	_rng.seed = 417
+	_build_overlays()
+
+
+func get_sprite_texture() -> Texture2D:
+	return _sprite_tex
+
+
+func get_mesh_global_rect() -> Rect2:
+	if _mesh_view != null:
+		return Rect2(_mesh_view.global_position, _mesh_view.size)
+	return get_global_rect()
+
+
+func get_tooltip_data(state: BattleState) -> Dictionary:
+	if state == null:
+		return {}
+	if entity_kind == "player":
+		return {
+			"title": "417 · %s" % UiTheme.element_cn(_element),
+			"color": UiTheme.element_color(_element),
+			"body": "生命 %d/%d  ·  护盾 %d%s\n过载 %d%%  ·  闪避 %d\n相变：%s" % [
+				_hp, _max_hp, _shield,
+				" (禁盾)" if state.shield_blocked_until_turn_start else "",
+				int(floor(float(state.overload) / 100.0)), _dodge,
+				UiTheme.phase_bonus_cn(state.active_phase_bonus),
+			],
+		}
+	if entity_kind == "obstacle":
+		var odef: Dictionary = state.gd.get_obstacle(unit_def_id)
+		return {
+			"title": str(odef.get("name", unit_def_id)),
+			"color": UiTheme.COL_GOLD,
+			"body": "耐久 %d/%d\n%s" % [_hp, _max_hp, str(odef.get("desc", ""))],
+		}
+	var e: Dictionary = state.get_enemy_by_uid(uid)
+	if e.is_empty():
+		return {}
+	var edef: Dictionary = state.gd.get_enemy(unit_def_id)
+	var acts: Array = edef.get("actions", []) as Array
+	var intent_line: String = "待机"
+	if not acts.is_empty():
+		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+		intent_line = "下回合：%s" % str(act.get("name", "行动"))
+		var admg: int = int(roundf(float(act.get("damage", 0))))
+		if admg > 0:
+			admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
+			if (e.get("statuses", {}) as Dictionary).has("weaken"):
+				admg = int(floor(float(admg * 70) / 100.0))
+			if state.in_overdrive:
+				admg = int(floor(float(admg * 200) / 100.0))
+			intent_line += "（%d 伤）" % admg
+		var ash: int = int(roundf(float(act.get("self_shield", 0))))
+		if ash > 0:
+			intent_line += "（+%d 盾）" % ash
+	var lines: Array[String] = [
+		"生命 %d/%d  ·  护盾 %d" % [_hp, _max_hp, _shield],
+		intent_line,
+	]
+	if _weak_el != "" or _resist_el != "":
+		lines.append("弱点：%s   抗性：%s" % [
+			UiTheme.element_cn(_weak_el) if _weak_el != "" else "无",
+			UiTheme.element_cn(_resist_el) if _resist_el != "" else "无",
+		])
+	if _burn_turns > 0:
+		lines.append("点燃：每回合 %d 伤（剩 %dT）" % [_burn_val, _burn_turns])
+	if _weaken:
+		lines.append("虚弱：造成伤害 -30%")
+	if _collapse_stacks > 0:
+		lines.append("坍缩×%d：下次重力/真伤 +%d%%" % [_collapse_stacks, _collapse_stacks * 20])
+	return {
+		"title": str(e.get("name", unit_def_id)),
+		"color": UiTheme.COL_DANGER,
+		"body": "\n".join(lines),
+	}
+
+
+func _build_overlays() -> void:
+	# Subdivided 24x32 animated living character mesh layer
+	_mesh_view = Control.new()
+	_mesh_view.name = "LivingMeshView"
+	_mesh_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mesh_view.draw.connect(_draw_living_mesh)
+	var sh: Shader = load("res://src/shaders/unit_living.gdshader") as Shader
+	if sh != null:
+		_sprite_mat = ShaderMaterial.new()
+		_sprite_mat.shader = sh
+		_mesh_view.material = _sprite_mat
+	add_child(_mesh_view)
+
+	# Overhead Slay-the-Spire diamond Intent Crest (custom drawn vector weapon/shield/skill icon!)
+	_intent_crest = Control.new()
+	_intent_crest.name = "IntentCrest"
+	_intent_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intent_crest.z_index = 6
+	_intent_crest.visible = false
+	_intent_crest.draw.connect(_draw_intent_crest)
+	add_child(_intent_crest)
+
+	# Clean sculpted under-foot Health Bar & Shield Crest strip
+	_bot_panel = Control.new()
+	_bot_panel.name = "BottomInfo"
+	_bot_panel.z_index = 5
+	_bot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bot_panel.draw.connect(_draw_bot_hud)
+	add_child(_bot_panel)
+
+	_name_lbl = Label.new()
+	_name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_name_lbl.clip_text = true
+	_name_lbl.add_theme_font_size_override("font_size", 10)
+	_name_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
+	_name_lbl.add_theme_constant_override("outline_size", 3)
+	_bot_panel.add_child(_name_lbl)
+
+	var hp_holder: Control = Control.new()
+	hp_holder.name = "HpBarHolder"
+	hp_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hp_holder.position = Vector2(12.0, 14.0)
+	hp_holder.size = Vector2(120.0, 13.0)
+	_bot_panel.add_child(hp_holder)
+
+	_hp_trail_bar = ProgressBar.new()
+	_hp_trail_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_trail_bar.show_percentage = false
+	_hp_trail_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_trail_bar.add_theme_stylebox_override("background", UiTheme.make_box(Color("#080A0F"), Color("#5C4A34"), 1, 3, 0, 0))
+	_hp_trail_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#FFF1C9"), Color("#FFF1C9"), 0, 3, 0, 0))
+	hp_holder.add_child(_hp_trail_bar)
+
+	_hp_bar = ProgressBar.new()
+	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bar.show_percentage = false
+	_hp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_bar.add_theme_stylebox_override("background", StyleBoxEmpty.new())
+	hp_holder.add_child(_hp_bar)
+
+	_hp_num_lbl = Label.new()
+	_hp_num_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_num_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hp_num_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hp_num_lbl.add_theme_font_size_override("font_size", 9)
+	_hp_num_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
+	_hp_num_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
+	_hp_num_lbl.add_theme_constant_override("outline_size", 3)
+	hp_holder.add_child(_hp_num_lbl)
+
+	# Shield crest drawn as child Control ABOVE HpBarHolder so it NEVER gets occluded by HP bar fill!
+	_shield_badge = Control.new()
+	_shield_badge.name = "ShieldBadge"
+	_shield_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_badge.z_index = 2
+	_shield_badge.size = Vector2(28.0, 26.0)
+	_shield_badge.visible = false
+	_shield_badge.draw.connect(_draw_shield_badge)
+	_bot_panel.add_child(_shield_badge)
+
+	_status_strip = Control.new()
+	_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_strip.draw.connect(_draw_status_gems)
+	_bot_panel.add_child(_status_strip)
+
+
+func _layout_children() -> void:
+	if _mesh_view == null or _bot_panel == null:
+		return
+	var foot_y: float = size.y - HUD_STRIP_H
+	var avail_h: float = maxf(48.0, foot_y - 22.0)
+	var avail_w: float = maxf(48.0, size.x + 28.0)
+
+	# Aspect-correct fit anchored squarely onto foot_y
+	var draw_h: float = avail_h
+	var draw_w: float = draw_h * _sprite_aspect
+	if draw_w > avail_w:
+		draw_w = avail_w
+		draw_h = draw_w / maxf(0.15, _sprite_aspect)
+	# Clamp mesh box horizontally so UnitToken stays strictly neat on screen
+	var mx: float = clampf((size.x - draw_w) * 0.5, 0.0, maxf(0.0, size.x - draw_w))
+	var my: float = maxf(0.0, foot_y - draw_h * _foot_norm)
+	if draw_w > size.x:
+		mx = (size.x - draw_w) * 0.5
+		if global_position.x + mx < 2.0:
+			mx = 2.0 - global_position.x
+	_mesh_view.position = Vector2(clampf(mx, 0.0, maxf(0.0, size.x - 10.0)), my)
+	_mesh_view.size = Vector2(minf(draw_w, size.x), minf(draw_h, maxf(24.0, foot_y - my + 6.0)))
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("sprite_size", _mesh_view.size)
+
+	# Position under-foot compact HP bar strip cleanly below feet
+	_bot_panel.position = Vector2(0.0, foot_y + 2.0)
+	_bot_panel.size = Vector2(size.x, HUD_STRIP_H - 2.0)
+	if _name_lbl != null:
+		_name_lbl.position = Vector2(4.0, 0.0)
+		_name_lbl.size = Vector2(maxf(20.0, size.x - 8.0), 14.0)
+	var hp_holder: Control = _bot_panel.get_node_or_null("HpBarHolder") as Control
+	if hp_holder != null:
+		# Reserve 15px left space so overlapping Heater Shield crest NEVER clips outside UnitToken!
+		var left_pad: float = 18.0
+		var bar_w: float = maxf(68.0, minf(size.x - left_pad - 8.0, 152.0))
+		hp_holder.position = Vector2((size.x - bar_w) * 0.5 + 4.0, 14.0)
+		hp_holder.size = Vector2(bar_w, 13.0)
+		if _shield_badge != null:
+			_shield_badge.position = Vector2(maxf(0.0, hp_holder.position.x - 14.0), hp_holder.position.y - 6.5)
+			_shield_badge.size = Vector2(28.0, 26.0)
+			_shield_badge.queue_redraw()
+	if _status_strip != null:
+		_status_strip.position = Vector2(0.0, 29.0)
+		_status_strip.size = Vector2(size.x, 16.0)
+
+	# Overhead Intent Crest sits gracefully right above unit head
+	if _intent_crest != null:
+		var cw: float = 92.0
+		var ch: float = 34.0
+		var head_y: float = maxf(0.0, my - ch * 0.72)
+		_intent_crest.position = Vector2((size.x - cw) * 0.5, head_y)
+		_intent_crest.size = Vector2(cw, ch)
+
+	_mesh_view.queue_redraw()
+	_bot_panel.queue_redraw()
+	_status_strip.queue_redraw()
+	_intent_crest.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED:
+		_layout_children()
+
+
+func _profile_for_unit() -> int:
+	if entity_kind == "player":
+		return 0
+	if entity_kind == "obstacle":
+		return 4
+	match unit_def_id:
+		"boss_arbiter":
+			return 3
+		"boss_smelter", "boss_sweeper", "steam_walker", "mortar_unit", "hound_unit":
+			return 2
+		_:
+			return 1
+
+
+func set_environment_context(wind_str: float, rim_col: Color, rim_dir: float, bounce_col: Color) -> void:
+	_wind_strength = wind_str
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("wind_strength", wind_str)
+		_sprite_mat.set_shader_parameter("zone_rim_color", rim_col)
+		_sprite_mat.set_shader_parameter("zone_rim_dir", rim_dir)
+		_sprite_mat.set_shader_parameter("zone_bounce_color", bounce_col)
+
+
+func _update_hp_bars(new_hp: int, new_max: int, fill_col: Color) -> void:
+	var prev_hp: float = _hp_bar.value
+	_hp_bar.max_value = float(new_max)
+	_hp_trail_bar.max_value = float(new_max)
+	_hp_bar.value = float(new_hp)
+	_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill_col, fill_col.lightened(0.25), 0, 3, 0, 0))
+	_hp_num_lbl.text = "%d / %d" % [new_hp, new_max]
+	if DisplayServer.get_name() == "headless" or float(new_hp) >= prev_hp or prev_hp <= 0.0:
+		_hp_trail_bar.value = float(new_hp)
+	else:
+		if _trail_tween != null and _trail_tween.is_valid():
+			_trail_tween.kill()
+		_trail_tween = create_tween()
+		_trail_tween.set_ignore_time_scale(true)
+		_trail_tween.tween_interval(0.18)
+		_trail_tween.tween_property(_hp_trail_bar, "value", float(new_hp), 0.44).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _apply_sprite(kind: String, def_id: String) -> void:
+	_sprite_tex = ArtRegistry.get_unit_texture(kind, def_id)
+	var meta: Dictionary = ArtRegistry.get_unit_meta(kind, def_id)
+	_sprite_aspect = float(meta.get("aspect", 0.78))
+	_foot_norm = float(meta.get("foot_row_norm", 0.992))
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("anim_profile", _profile_for_unit())
+		_sprite_mat.set_shader_parameter("anim_phase", _anim_phase)
+	_layout_children()
+
+
+func sync_player(state: BattleState) -> void:
+	entity_kind = "player"
+	uid = 0
+	unit_def_id = state.starter_core_id
+	size_tiles = 1
+	current_tile = state.player_tile
+	_hp = state.player_hp
+	_max_hp = maxi(1, state.player_max_hp)
+	_shield = state.player_shield
+	_dodge = state.player_dodge
+	_element = state.current_element
+	_weak_el = ""
+	_resist_el = ""
+	_burn_turns = 0
+	_weaken = false
+	_collapse_stacks = 0
+	_in_overdrive = state.in_overdrive
+	_is_burning = false
+	_intent_kind = ""
+	_intent_crest.visible = false
+	_anim_phase = 0.0
+
+	_name_lbl.text = "417"
+	_name_lbl.add_theme_color_override("font_color", UiTheme.element_color(_element).lerp(Color.WHITE, 0.25))
+	_update_hp_bars(_hp, _max_hp, Color("#2EA075"))
+
+	_apply_sprite("player", "417")
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("element_color", UiTheme.element_color(_element))
+		_sprite_mat.set_shader_parameter("overdrive_amount", 1.0 if _in_overdrive else 0.0)
+		_sprite_mat.set_shader_parameter("burn_amount", 0.0)
+		_sprite_mat.set_shader_parameter("shield_amount", 1.0 if _shield > 0 else 0.0)
+	_bot_panel.queue_redraw()
+	_status_strip.queue_redraw()
+	queue_redraw()
+
+
+func sync_enemy(state: BattleState, e: Dictionary) -> void:
+	entity_kind = "enemy"
+	uid = int(e.get("uid", -1))
+	unit_def_id = str(e.get("enemy_id", ""))
+	size_tiles = int(e.get("size_tiles", 1))
+	current_tile = int(e.get("tile", 0))
+	_hp = int(e.get("hp", 0))
+	_max_hp = maxi(1, int(e.get("max_hp", 1)))
+	_shield = int(e.get("shield", 0))
+	_dodge = 0
+	_in_overdrive = false
+	_weak_el = str(e.get("weak", ""))
+	_resist_el = str(e.get("resist", ""))
+	var sts: Dictionary = e.get("statuses", {}) as Dictionary
+	_is_burning = sts.has("burn")
+	_burn_val = int((sts["burn"] as Dictionary).get("value", 0)) if _is_burning else 0
+	_burn_turns = int((sts["burn"] as Dictionary).get("turns", 0)) if _is_burning else 0
+	_weaken = sts.has("weaken")
+	_collapse_stacks = int((sts["collapse"] as Dictionary).get("value", 0)) if sts.has("collapse") else 0
+	_anim_phase = float(uid) * 1.37
+
+	_name_lbl.text = str(e.get("name", unit_def_id))
+	_name_lbl.add_theme_color_override("font_color", Color("#F7E6D8"))
+	_update_hp_bars(_hp, _max_hp, UiTheme.COL_DANGER)
+
+	var edef: Dictionary = state.gd.get_enemy(unit_def_id)
+	var acts: Array = edef.get("actions", []) as Array
+	if not acts.is_empty():
+		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+		var admg: int = int(roundf(float(act.get("damage", 0))))
+		var ash: int = int(roundf(float(act.get("self_shield", 0))))
+		if admg > 0:
+			admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
+			if _weaken:
+				admg = int(floor(float(admg * 70) / 100.0))
+			if state.in_overdrive:
+				admg = int(floor(float(admg * 200) / 100.0))
+			_intent_kind = "attack_ff" if bool(act.get("friendly_fire", false)) else "attack"
+			_intent_value = str(admg)
+			_intent_col = Color("#FF5A52")
+		elif ash > 0:
+			_intent_kind = "shield"
+			_intent_value = "+%d" % ash
+			_intent_col = UiTheme.COL_KINETIC
+		else:
+			_intent_kind = "skill"
+			_intent_value = str(act.get("name", "技")).left(2)
+			_intent_col = UiTheme.COL_GOLD
+		_intent_crest.visible = true
+	else:
+		_intent_kind = ""
+		_intent_crest.visible = false
+
+	_apply_sprite("enemy", unit_def_id)
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("element_color", _intent_col)
+		_sprite_mat.set_shader_parameter("overdrive_amount", 0.0)
+		_sprite_mat.set_shader_parameter("burn_amount", 0.90 if _is_burning else 0.0)
+		_sprite_mat.set_shader_parameter("shield_amount", 1.0 if _shield > 0 else 0.0)
+	_intent_crest.queue_redraw()
+	_bot_panel.queue_redraw()
+	_status_strip.queue_redraw()
+	queue_redraw()
+
+
+func sync_obstacle(state: BattleState, o: Dictionary) -> void:
+	entity_kind = "obstacle"
+	uid = int(o.get("uid", -1))
+	unit_def_id = str(o.get("obstacle_id", ""))
+	size_tiles = 1
+	current_tile = int(o.get("tile", 0))
+	var odef: Dictionary = state.gd.get_obstacle(unit_def_id)
+	_hp = int(o.get("hp", 0))
+	_max_hp = maxi(1, int(roundf(float(odef.get("hp", 400)))))
+	_shield = 0
+	_dodge = 0
+	_weak_el = ""
+	_resist_el = ""
+	_burn_turns = 0
+	_weaken = false
+	_collapse_stacks = 0
+	_in_overdrive = false
+	_is_burning = false
+	_intent_kind = ""
+	_intent_crest.visible = false
+	_anim_phase = float(uid) * 0.8
+
+	_name_lbl.text = str(odef.get("name", unit_def_id))
+	_name_lbl.add_theme_color_override("font_color", Color("#FCD34D"))
+	_update_hp_bars(_hp, _max_hp, Color("#D97706"))
+	_apply_sprite("obstacle", unit_def_id)
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("overdrive_amount", 0.0)
+		_sprite_mat.set_shader_parameter("burn_amount", 0.0)
+		_sprite_mat.set_shader_parameter("shield_amount", 0.0)
+	_bot_panel.queue_redraw()
+	_status_strip.queue_redraw()
+	queue_redraw()
+
+
+func tween_to_rect(target_rect: Rect2, duration: float = 0.18) -> void:
+	if _move_tween != null and _move_tween.is_valid():
+		_move_tween.kill()
+	if duration <= 0.0 or not is_inside_tree() or DisplayServer.get_name() == "headless":
+		position = target_rect.position
+		size = target_rect.size
+		_layout_children()
+		return
+	_move_tween = create_tween()
+	_move_tween.set_ignore_time_scale(true)
+	_move_tween.set_parallel(true)
+	_move_tween.tween_property(self, "position", target_rect.position, duration).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_move_tween.tween_property(self, "size", target_rect.size, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func play_hit_react(heavy: bool = false) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _react_tween != null and _react_tween.is_valid():
+		_react_tween.kill()
+	_hit_recoil = 1.0 if heavy else 0.65
+	_squash_vec = Vector2(1.22, 0.80) if heavy else Vector2(1.12, 0.88)
+	_push_shader_action()
+	_react_tween = create_tween()
+	_react_tween.set_ignore_time_scale(true)
+	_react_tween.set_parallel(true)
+	_react_tween.tween_method(func(v: float) -> void:
+		_hit_recoil = v
+		_push_shader_action()
+	, _hit_recoil, 0.0, 0.28 if heavy else 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_react_tween.tween_method(func(v: Vector2) -> void:
+		_squash_vec = v
+		_push_shader_action()
+	, _squash_vec, Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	if _sprite_mat != null:
+		if _flash_tween != null and _flash_tween.is_valid():
+			_flash_tween.kill()
+		_sprite_mat.set_shader_parameter("flash_amount", 1.0)
+		_flash_tween = create_tween()
+		_flash_tween.set_ignore_time_scale(true)
+		_flash_tween.tween_property(_sprite_mat, "shader_parameter/flash_amount", 0.0, 0.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func play_lunge(dir_x: float, vfx: VfxLayer = null) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _lunge_tween != null and _lunge_tween.is_valid():
+		_lunge_tween.kill()
+	var after_col: Color = UiTheme.COL_OVERDRIVE if _in_overdrive else (UiTheme.element_color(_element) if entity_kind == "player" else UiTheme.COL_DANGER)
+	_lunge_tween = create_tween()
+	_lunge_tween.set_ignore_time_scale(true)
+	# Anticipation crouch
+	_lunge_tween.tween_method(func(v: float) -> void:
+		_lunge_lean = v
+		_squash_vec = Vector2(1.0 + absf(v) * 0.25, 1.0 - absf(v) * 0.20)
+		_push_shader_action()
+	, 0.0, -dir_x * 0.45, 0.06)
+	# Explosive forward dash + spawn ghost afterimages!
+	_lunge_tween.tween_callback(func() -> void:
+		if vfx != null and _sprite_tex != null:
+			var base_r: Rect2 = get_mesh_global_rect()
+			for gi: int in range(3):
+				var gr: Rect2 = Rect2(base_r.position + Vector2(dir_x * float(gi) * 14.0, 0.0), base_r.size)
+				vfx.spawn_afterimage(_sprite_tex, gr, after_col, 0.24 + float(gi) * 0.05)
+	)
+	_lunge_tween.set_parallel(true)
+	_lunge_tween.tween_property(self, "offset_transform_position", Vector2(dir_x * 46.0, -6.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_method(func(v: float) -> void:
+		_lunge_lean = v
+		_squash_vec = Vector2(1.08, 0.94)
+		_push_shader_action()
+	, -dir_x * 0.45, dir_x * 0.95, 0.08)
+	_lunge_tween.chain().tween_interval(0.06)
+	_lunge_tween.chain().set_parallel(true)
+	_lunge_tween.tween_property(self, "offset_transform_position", Vector2.ZERO, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_method(func(v: float) -> void:
+		_lunge_lean = v
+		_squash_vec = Vector2.ONE
+		_push_shader_action()
+	, dir_x * 0.95, 0.0, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _push_shader_action() -> void:
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("lunge_lean", _lunge_lean)
+		_sprite_mat.set_shader_parameter("squash_stretch", _squash_vec)
+		_sprite_mat.set_shader_parameter("hit_recoil", _hit_recoil)
+
+
+func play_death_pop() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		queue_free()
+		return
+	if _react_tween != null and _react_tween.is_valid():
+		_react_tween.kill()
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("flash_amount", 1.0)
+	var tw: Tween = create_tween()
+	tw.set_ignore_time_scale(true)
+	tw.set_parallel(true)
+	tw.tween_property(self, "offset_transform_scale", Vector2(1.38, 0.14), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "modulate:a", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(queue_free)
+
+
+func _spawn_aura_mote() -> void:
+	var has_smoke: bool = (unit_def_id in ["boss_smelter", "steam_walker", "boss_sweeper"])
+	var is_hero: bool = (entity_kind == "player")
+	if not is_hero and not has_smoke and not _is_burning:
+		return
+	var cap: int = 18 if (is_hero and _in_overdrive) else (12 if (is_hero or has_smoke or _is_burning) else 0)
+	if _aura_particles.size() >= cap:
+		return
+	var foot_y: float = size.y - HUD_STRIP_H
+	var px: float = size.x * _rng.randf_range(0.24, 0.76)
+	var py: float = foot_y - _rng.randf_range(24.0, maxf(60.0, foot_y * 0.65))
+	var col: Color = UiTheme.element_color(_element)
+	var is_smoke: bool = false
+	if has_smoke and not _is_burning:
+		py = foot_y - maxf(90.0, foot_y * 0.72)
+		if _rng.randf() < 0.65:
+			col = Color(0.28, 0.25, 0.24, 0.42)
+			is_smoke = true
+		else:
+			col = Color(1.65, 0.68, 0.22, 0.85)
+	elif _is_burning:
+		col = Color(1.75, 0.54, 0.14, 0.90)
+	elif is_hero and _in_overdrive:
+		col = Color(1.75, 0.30, 0.14, 0.92) if _rng.randf() < 0.6 else Color(1.85, 0.96, 0.28, 0.92)
+	elif is_hero and _element == "thermal":
+		col = Color(1.65, 0.66, 0.24, 0.85)
+	elif is_hero and _element == "gravity":
+		col = Color(1.18, 0.72, 1.85, 0.85)
+	elif is_hero and _element == "kinetic":
+		col = Color(0.55, 1.25, 1.75, 0.85)
+	_aura_particles.append({
+		"p": Vector2(px, py),
+		"v": Vector2(_rng.randf_range(-16.0, 16.0) + _wind_strength * 14.0, -_rng.randf_range(34.0, 72.0)),
+		"t": 0.0,
+		"dur": _rng.randf_range(0.65, 1.35),
+		"sz": _rng.randf_range(5.0, 10.0) if is_smoke else _rng.randf_range(1.8, 3.6),
+		"col": col,
+		"smoke": is_smoke,
+	})
+
+
+func _process(delta: float) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_anim_t += delta
+	if _intent_crest != null and _intent_crest.visible:
+		_intent_crest.position.y = maxf(0.0, _mesh_view.position.y - 24.0) + sin(_anim_t * 3.4 + _anim_phase) * 2.5
+	if _rng.randf() < delta * 12.0:
+		_spawn_aura_mote()
+	var i: int = _aura_particles.size() - 1
+	while i >= 0:
+		var m: Dictionary = _aura_particles[i]
+		var nt: float = float(m["t"]) + delta
+		if nt >= float(m["dur"]):
+			_aura_particles.remove_at(i)
+		else:
+			m["t"] = nt
+			m["p"] = (m["p"] as Vector2) + (m["v"] as Vector2) * delta
+		i -= 1
+	queue_redraw()
+
+
+func _draw_living_mesh() -> void:
+	if _mesh_view == null or _sprite_tex == null:
+		return
+	_mesh_view.draw_mesh(_get_shared_mesh(), _sprite_tex)
+
+
+func _draw_intent_crest() -> void:
+	if _intent_crest == null or _intent_kind == "":
+		return
+	var cw: float = _intent_crest.size.x
+	var ch: float = _intent_crest.size.y
+	var cx: float = cw * 0.5
+	var cy: float = ch * 0.5
+
+	# Sculpted dark-iron pill + riveted antique-brass diamond icon anchor
+	var bg_r: Rect2 = Rect2(14.0, 5.0, cw - 28.0, ch - 10.0)
+	_intent_crest.draw_rect(Rect2(bg_r.position + Vector2(0.0, 2.0), bg_r.size), Color(0.0, 0.0, 0.0, 0.55))
+	_intent_crest.draw_rect(bg_r, Color(0.08, 0.07, 0.10, 0.92))
+	_intent_crest.draw_rect(bg_r, _intent_col, false, 1.8)
+
+	# Left diamond emblem socket
+	var ic: Vector2 = Vector2(24.0, cy)
+	var dia: PackedVector2Array = PackedVector2Array([
+		ic + Vector2(0.0, -11.0), ic + Vector2(11.0, 0.0),
+		ic + Vector2(0.0, 11.0), ic + Vector2(-11.0, 0.0),
+	])
+	_intent_crest.draw_colored_polygon(dia, Color(0.14, 0.08, 0.09, 0.98))
+	_intent_crest.draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), _intent_col.lerp(UiTheme.COL_GOLD, 0.35), 1.6, true)
+
+	if _intent_kind == "attack" or _intent_kind == "attack_ff":
+		# Crisp gleaming sword icon
+		_intent_crest.draw_line(ic + Vector2(-5.0, 5.0), ic + Vector2(5.0, -5.0), Color("#FFF1EB"), 2.4, true)
+		_intent_crest.draw_line(ic + Vector2(-4.0, 1.0), ic + Vector2(-1.0, 4.0), UiTheme.COL_GOLD, 2.0, true)
+		if _intent_kind == "attack_ff":
+			# Small amber friendly-fire hazard pip
+			_intent_crest.draw_circle(Vector2(bg_r.end.x - 4.0, bg_r.position.y + 4.0), 3.2, Color("#F59E0B"))
+	elif _intent_kind == "shield":
+		_intent_crest.draw_colored_polygon(PackedVector2Array([
+			ic + Vector2(0.0, -6.0), ic + Vector2(5.5, -3.5), ic + Vector2(4.5, 2.5),
+			ic + Vector2(0.0, 6.5), ic + Vector2(-4.5, 2.5), ic + Vector2(-5.5, -3.5),
+		]), Color("#68B5E8"))
+	else:
+		_intent_crest.draw_colored_polygon(PackedVector2Array([
+			ic + Vector2(1.0, -6.5), ic + Vector2(-4.0, 1.0), ic + Vector2(0.0, 1.0),
+			ic + Vector2(-1.5, 6.5), ic + Vector2(4.5, -1.0), ic + Vector2(0.5, -1.0),
+		]), UiTheme.COL_GOLD)
+
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		_intent_crest.draw_string(font, Vector2(36.0, cy + 5.0), _intent_value, HORIZONTAL_ALIGNMENT_CENTER, bg_r.end.x - 38.0, 12, Color("#FFF8EB"))
+
+
+func _draw_bot_hud() -> void:
+	if _bot_panel == null:
+		return
+	var hp_holder: Control = _bot_panel.get_node_or_null("HpBarHolder") as Control
+	if hp_holder == null:
+		return
+	var r: Rect2 = Rect2(hp_holder.position, hp_holder.size)
+	_bot_panel.draw_rect(r.grow(2.0), Color(0.04, 0.05, 0.08, 0.86))
+	_bot_panel.draw_rect(r.grow(1.5), Color(0.62, 0.48, 0.30, 0.72), false, 1.0)
+	if _shield_badge != null:
+		_shield_badge.visible = (_shield > 0)
+		_shield_badge.queue_redraw()
+
+
+func _draw_shield_badge() -> void:
+	if _shield_badge == null or _shield <= 0:
+		return
+	var sc: Vector2 = _shield_badge.size * 0.5
+	var sh_pts: PackedVector2Array = PackedVector2Array([
+		sc + Vector2(0.0, -11.5), sc + Vector2(11.5, -7.0), sc + Vector2(10.0, 3.5),
+		sc + Vector2(0.0, 12.0), sc + Vector2(-10.0, 3.5), sc + Vector2(-11.5, -7.0),
+	])
+	_shield_badge.draw_colored_polygon(sh_pts, Color("#1D4E89"))
+	_shield_badge.draw_polyline(PackedVector2Array([sh_pts[0], sh_pts[1], sh_pts[2], sh_pts[3], sh_pts[4], sh_pts[5], sh_pts[0]]), Color("#93C5FD"), 1.6, true)
+	var font: Font = ThemeDB.fallback_font
+	if font != null:
+		var stxt: String = str(_shield) if _shield < 1000 else ("%.1fk" % (float(_shield) / 1000.0))
+		_shield_badge.draw_string(font, Vector2(0.0, sc.y + 3.0), stxt, HORIZONTAL_ALIGNMENT_CENTER, _shield_badge.size.x, 8, Color("#FFFFFF"))
+
+
+func _draw_status_gems() -> void:
+	if _status_strip == null:
+		return
+	var cx: float = _status_strip.size.x * 0.5
+	var badges: Array[Dictionary] = []
+	if entity_kind == "player":
+		badges.append({ "txt": UiTheme.element_cn(_element), "col": UiTheme.element_color(_element) })
+		if _dodge > 0:
+			badges.append({ "txt": "闪%d" % _dodge, "col": Color("#6EE7B7") })
+		if _in_overdrive:
+			badges.append({ "txt": "狂暴", "col": UiTheme.COL_OVERDRIVE })
+	elif entity_kind == "enemy":
+		if _weak_el != "":
+			badges.append({ "txt": "弱%s" % UiTheme.element_cn(_weak_el).left(1), "col": UiTheme.element_color(_weak_el) })
+		if _resist_el != "":
+			badges.append({ "txt": "抗%s" % UiTheme.element_cn(_resist_el).left(1), "col": Color("#94A3B8") })
+		if _burn_turns > 0:
+			badges.append({ "txt": "燃%d" % _burn_val, "col": UiTheme.COL_THERMAL })
+		if _weaken:
+			badges.append({ "txt": "虚", "col": Color("#FCD34D") })
+		if _collapse_stacks > 0:
+			badges.append({ "txt": "坍%d" % _collapse_stacks, "col": UiTheme.COL_GRAVITY })
+	else:
+		badges.append({ "txt": "爆燃" if unit_def_id == "barrel" else "障壁", "col": UiTheme.COL_GOLD })
+
+	var font: Font = ThemeDB.fallback_font
+	var chip_w: float = 34.0
+	var gap: float = 4.0
+	var total_w: float = float(badges.size()) * chip_w + float(maxi(0, badges.size() - 1)) * gap
+	var x0: float = cx - total_w * 0.5
+	for i: int in range(badges.size()):
+		var b: Dictionary = badges[i]
+		var col: Color = b["col"] as Color
+		var rr: Rect2 = Rect2(x0 + float(i) * (chip_w + gap), 1.0, chip_w, 13.0)
+		_status_strip.draw_rect(rr, Color(0.06, 0.08, 0.12, 0.88))
+		_status_strip.draw_rect(rr, Color(col.r, col.g, col.b, 0.82), false, 1.0)
+		if font != null:
+			_status_strip.draw_string(font, Vector2(rr.position.x, rr.position.y + 10.0), str(b["txt"]), HORIZONTAL_ALIGNMENT_CENTER, chip_w, 8, col.lerp(Color.WHITE, 0.25))
+
+
+func _draw() -> void:
+	var cx: float = size.x * 0.5
+	var foot_y: float = size.y - HUD_STRIP_H
+	var cy: float = foot_y - minf(110.0, (foot_y) * 0.48)
+
+	# 1. Grounded elliptical contact shadow + directional cast shadow right under boots
+	var sx_shift: float = _lunge_lean * 22.0
+	draw_set_transform(Vector2(cx + sx_shift, foot_y - 2.0), 0.0, Vector2(1.0, 0.22))
+	draw_circle(Vector2(10.0, 0.0), minf(76.0, size.x * 0.44), Color(0.0, 0.0, 0.0, 0.34))
+	draw_circle(Vector2.ZERO, minf(62.0, size.x * 0.38), Color(0.0, 0.0, 0.0, 0.62))
+	draw_circle(Vector2.ZERO, minf(36.0, size.x * 0.24), Color(0.0, 0.0, 0.0, 0.44))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 2. Living aura motes (smoke, embers, element energy, overdrive flames)
+	for m: Dictionary in _aura_particles:
+		var frac: float = float(m["t"]) / float(m["dur"])
+		var alpha: float = (1.0 - frac) * (0.45 if bool(m["smoke"]) else 0.90)
+		var col: Color = m["col"] as Color
+		var rad: float = float(m["sz"]) * (1.0 + frac * 1.4 if bool(m["smoke"]) else (1.0 - frac * 0.4))
+		draw_circle(m["p"] as Vector2, rad, Color(col.r, col.g, col.b, alpha))
+
+	# 3. Hero active orbital element ring / overdrive inferno halo
+	if entity_kind == "player":
+		var el_col: Color = UiTheme.COL_OVERDRIVE if _in_overdrive else UiTheme.element_color(_element)
+		draw_set_transform(Vector2(cx, foot_y - 2.0), 0.0, Vector2(1.0, 0.22))
+		var pulse_r: float = minf(66.0, size.x * 0.42) + sin(_anim_t * 4.2) * 3.0
+		draw_arc(Vector2.ZERO, pulse_r, _anim_t * 1.6, _anim_t * 1.6 + PI * 1.35, 22, Color(el_col.r * 1.3, el_col.g * 1.3, el_col.b * 1.3, 0.65), 3.0, true)
+		if _in_overdrive:
+			draw_arc(Vector2.ZERO, pulse_r + 12.0, -_anim_t * 2.2, -_anim_t * 2.2 + PI * 1.5, 24, Color(1.7, 0.72, 0.18, 0.72), 3.5, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 4. Translucent faceted plasma shield bubble around shielded units
+	if _shield > 0:
+		var sr: float = minf(68.0, size.x * 0.42)
+		var pts: PackedVector2Array = PackedVector2Array()
+		for si: int in range(6):
+			var sa: float = float(si) * TAU / 6.0 + _anim_t * 0.25
+			pts.append(Vector2(cx, cy) + Vector2(cos(sa) * sr, sin(sa) * sr * 1.12))
+		draw_colored_polygon(pts, Color(0.28, 0.68, 1.0, 0.08))
+		var closed: PackedVector2Array = pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, Color(0.55, 1.05, 1.55, 0.56), 2.2, true)
+
+
+func _exit_tree() -> void:
+	for tw: Tween in [_move_tween, _react_tween, _lunge_tween, _flash_tween, _trail_tween]:
+		if tw != null and tw.is_valid():
+			tw.kill()

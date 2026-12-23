@@ -1,0 +1,75 @@
+{
+  "version": "1.0",
+  "mutations": [
+    {
+      "id": "echo",
+      "name": "回响",
+      "rarity": "rare",
+      "effect": { "kind": "replay_once" },
+      "desc": "打出后本回合立刻再触发一次。"
+    },
+    {
+      "id": "phase_zero",
+      "name": "相变",
+      "rarity": "uncommon",
+      "effect": { "kind": "cost_minus_after_shift", "value": 1 },
+      "desc": "本回合切换过主元素时，本牌费用 -1（最低 0）。"
+    },
+    {
+      "id": "charged_retain",
+      "name": "蓄势",
+      "rarity": "uncommon",
+      "effect": { "kind": "retain_dmg_bonus_pct", "value": 40, "max_stacks": 3 },
+      "desc": "每在手牌保留 1 回合，本牌伤害 +40%（上限 3 层）。"
+    },
+    {
+      "id": "pyro_coat",
+      "name": "引火",
+      "rarity": "common",
+      "effect": { "kind": "on_hit_place_tile", "tile_id": "fire", "turns": 2 },
+      "desc": "命中时额外在目标脚下铺火 2 回合。"
+    },
+    {
+      "id": "well_coat",
+      "name": "筑井",
+      "rarity": "uncommon",
+      "effect": { "kind": "on_hit_place_tile", "tile_id": "gravity_well", "turns": 2 },
+      "desc": "命中时额外在目标脚下铺重力井 2 回合。"
+    },
+    {
+      "id": "impact_boost",
+      "name": "冲击",
+      "rarity": "common",
+      "effect": { "kind": "on_hit_push", "value": 1 },
+      "desc": "命中时额外将目标击退 1 格。"
+    },
+    {
+      "id": "overclocked",
+      "name": "过载",
+      "rarity": "rare",
+      "effect": { "kind": "add_overload", "value": 2000, "dmg_mult_pct": 180 },
+      "desc": "打出时过载 +20%，但本牌伤害 ×180%。"
+    },
+    {
+      "id": "vent_discard",
+      "name": "泄放",
+      "rarity": "uncommon",
+      "effect": { "kind": "on_manual_discard", "vent_overload": 1500, "gain_shield": 400 },
+      "desc": "回合末主动弃掉时，降低 15% 过载并获 400 护盾。"
+    },
+    {
+      "id": "kinetic_refund",
+      "name": "回能",
+      "rarity": "rare",
+      "effect": { "kind": "on_collision_gain_ep", "value": 1, "limit_per_turn": 2 },
+      "desc": "本牌触发撞墙/撞人时回复 1 EP（每回合限 2 次）。"
+    },
+    {
+      "id": "lightweight",
+      "name": "轻量",
+      "rarity": "uncommon",
+      "effect": { "kind": "cost_minus", "value": 1, "dmg_pct": 85 },
+      "desc": "费用 -1（最低 0），伤害变为 85%。"
+    }
+  ]
+}

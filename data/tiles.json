@@ -1,0 +1,145 @@
+{
+  "version": "1.0",
+  "grid_size": 6,
+  "collision_base_dmg": 400,
+  "max_chain_steps": 12,
+  "tiles": [
+    {
+      "id": "fire",
+      "name": "火格",
+      "element": "thermal",
+      "default_turns": 2,
+      "dot_dmg": 400,
+      "ignore_shield": true,
+      "anchor": false,
+      "same_upgrade_to": "lava",
+      "desc": "进入或回合初受 400 点无视盾火伤。"
+    },
+    {
+      "id": "lava",
+      "name": "熔岩格",
+      "element": "thermal",
+      "default_turns": 3,
+      "dot_dmg": 800,
+      "ignore_shield": true,
+      "anchor": false,
+      "spread_fire_adj": true,
+      "same_upgrade_to": "lava",
+      "desc": "由火+火升阶：回合初 800 真伤并向左右相邻格蔓延火格。"
+    },
+    {
+      "id": "oxygen",
+      "name": "压缩氧气",
+      "element": "thermal",
+      "default_turns": 3,
+      "dot_dmg": 0,
+      "fire_mult_pct": 200,
+      "fire_bonus_turns": 1,
+      "anchor": false,
+      "same_upgrade_to": "oxygen",
+      "desc": "自身无伤；遇火立刻触发爆燃并消耗氧气。"
+    },
+    {
+      "id": "gravity_well",
+      "name": "重力井",
+      "element": "gravity",
+      "default_turns": 2,
+      "dot_dmg": 0,
+      "entry_dmg": 200,
+      "gravity_dmg_mult_pct": 150,
+      "anchor": true,
+      "same_upgrade_to": "singularity_well",
+      "desc": "踏入立刻急停并吃 200 压伤；禁位移，受重力伤害 ×150%。"
+    },
+    {
+      "id": "singularity_well",
+      "name": "奇点井",
+      "element": "gravity",
+      "default_turns": 3,
+      "dot_dmg": 400,
+      "entry_dmg": 400,
+      "ignore_shield": true,
+      "gravity_dmg_mult_pct": 175,
+      "pull_adj_range": 1,
+      "anchor": true,
+      "same_upgrade_to": "singularity_well",
+      "desc": "由重力井+重力井升阶：回合初将两侧 1 格内敌人吸近并造成 400 真伤。"
+    },
+    {
+      "id": "accel_rail",
+      "name": "加速轨",
+      "element": "kinetic",
+      "default_turns": 3,
+      "dot_dmg": 0,
+      "extra_slide_steps": 1,
+      "hyper_extra_slide_steps": 2,
+      "hyper_bonus_dmg": 300,
+      "anchor": false,
+      "same_upgrade_to": "accel_rail",
+      "desc": "单位被推/拉踏上时同向额外滑行 1 格（叠放升为超导弹射轨：+2 格并附加 300 伤）。"
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "force_wall",
+      "name": "力场壁障",
+      "hp": 1200,
+      "default_turns": 2,
+      "collision_dmg": 400,
+      "explode_on_break_dmg": 0,
+      "blocks_attack": true,
+      "desc": "占 1 格，挡住直线攻击并可作为撞击墙靶。"
+    },
+    {
+      "id": "barrel",
+      "name": "易燃铁桶",
+      "hp": 400,
+      "default_turns": 4,
+      "collision_dmg": 400,
+      "explode_on_break_dmg": 800,
+      "explode_range": 1,
+      "explode_tile": "fire",
+      "blocks_attack": true,
+      "desc": "受撞或破损即爆炸：左右 1 格 800 伤并铺火。"
+    }
+  ],
+  "reactions": [
+    {
+      "id": "deflagration",
+      "name": "爆燃",
+      "inputs": ["fire", "oxygen"],
+      "dmg": 1000,
+      "ignore_shield": true,
+      "splash_range": 1,
+      "splash_dmg": 500,
+      "consumes_oxygen": true,
+      "desc": "格上 1000 无视盾火伤，并波及左右 1 格各 500。"
+    },
+    {
+      "id": "molten_cage",
+      "name": "熔核囚笼",
+      "inputs": ["fire", "gravity_well"],
+      "anchor": true,
+      "escalate_dmg_per_turn": 200,
+      "desc": "保留禁位移与火伤，每回合灼烧额外递增 200。"
+    },
+    {
+      "id": "ember_trail",
+      "name": "火势助推",
+      "trigger": "push_burning_unit",
+      "trail_tile": "fire",
+      "spread_burn_on_collision": true,
+      "desc": "燃烧单位被位移时沿途铺火，撞击单位时点燃层数传染并翻倍。"
+    },
+    {
+      "id": "heavy_pinball",
+      "name": "超重弹珠",
+      "trigger": "push_into_gravity_well",
+      "collision_mult_pct": 150,
+      "rooted_tremor_dmg": 250,
+      "apply_status": "weaken",
+      "status_turns": 1,
+      "desc": "被撞入重力井/奇点井时碰撞伤害 ×150% 并附加虚弱 1 回合；已锚定井内再被推拉仅触发 250 震颤伤。"
+    }
+  ]
+}

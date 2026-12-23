@@ -1,0 +1,88 @@
+{
+  "version": "1.0",
+  "events": [
+    {
+      "id": "scrap_exchange",
+      "title": "废料交易终端",
+      "zones": [1, 2],
+      "desc": "以当前生命或多余卡牌换取碎片与资源强化。",
+      "choices": [
+        { "id": "sell_hp", "label": "输出生物电 (-600 生命 → +85 碎片)", "effects": [{ "op": "hp_delta", "value": -600 }, { "op": "shards_delta", "value": 85 }] },
+        { "id": "trim_paid", "label": "回收 1 张废牌 (+35 碎片)", "effects": [{ "op": "remove_random_starter", "value": 1 }, { "op": "shards_delta", "value": 35 }] },
+        { "id": "safe_skip", "label": "仅收集散落零件 (+30 碎片)", "effects": [{ "op": "shards_delta", "value": 30 }] }
+      ]
+    },
+    {
+      "id": "overclock_bench",
+      "title": "超频改装台",
+      "zones": [1, 2],
+      "desc": "将未知变异写入随机卡牌，或承受下场过载换取核心模块。",
+      "choices": [
+        { "id": "random_mod", "label": "强拆模块 (+1 核心模块 · 下战初始过载+35%)", "effects": [{ "op": "add_random_module", "value": 1 }, { "op": "next_battle_overload", "value": 3500 }] },
+        { "id": "random_mut", "label": "写入变异 (随机 1 张卡获变异词条)", "effects": [{ "op": "mutate_random_card", "value": 1 }] },
+        { "id": "patch", "label": "稳妥检修 (恢复 1200 生命)", "effects": [{ "op": "hp_delta", "value": 1200 }] }
+      ]
+    },
+    {
+      "id": "alloy_reinforce",
+      "title": "合金骨架加固",
+      "zones": [1, 2],
+      "desc": "牺牲即时续航提升最大生命与后期容量。",
+      "choices": [
+        { "id": "max_hp_up", "label": "加固装甲 (最大生命 +1000 · 当前生命 +600)", "effects": [{ "op": "max_hp_delta", "value": 1000 }, { "op": "hp_delta", "value": 600 }] },
+        { "id": "rare_card", "label": "拆取稀有蓝图 (+1 稀有牌 · -400 生命)", "effects": [{ "op": "add_random_card", "rarity": "rare" }, { "op": "hp_delta", "value": -400 }] }
+      ]
+    },
+    {
+      "id": "coolant_tank",
+      "title": "应急冷却仓",
+      "zones": [1, 2],
+      "desc": "选择即时修复机体或抽取额外战术补给。",
+      "choices": [
+        { "id": "full_cool", "label": "深层维护 (恢复 2000 生命)", "effects": [{ "op": "hp_delta", "value": 2000 }] },
+        { "id": "shard_harvest", "label": "抽取冷却芯 (+70 碎片)", "effects": [{ "op": "shards_delta", "value": 70 }] }
+      ]
+    },
+    {
+      "id": "duplicate_matrix",
+      "title": "相位复制阵",
+      "zones": [1, 2],
+      "desc": "高风险复制一张卡组内的非状态牌。",
+      "choices": [
+        { "id": "dup_rare", "label": "复制高阶牌 (-500 生命 · 随机复制稀有/进阶牌)", "effects": [{ "op": "hp_delta", "value": -500 }, { "op": "duplicate_best_card", "value": 1 }] },
+        { "id": "gain_shards", "label": "折算耗材 (+55 碎片)", "effects": [{ "op": "shards_delta", "value": 55 }] }
+      ]
+    },
+    {
+      "id": "hazard_cache",
+      "title": "高危补给箱",
+      "zones": [1, 2],
+      "desc": "强行破拆可能触发过载，但内含稀有战利品。",
+      "choices": [
+        { "id": "crack_box", "label": "强拆 (+1 稀有牌 · +60 碎片 · 下战过载+25%)", "effects": [{ "op": "add_random_card", "rarity": "rare" }, { "op": "shards_delta", "value": 60 }, { "op": "next_battle_overload", "value": 2500 }] },
+        { "id": "safe_loot", "label": "稳妥打开 (+1 进阶牌)", "effects": [{ "op": "add_random_card", "rarity": "uncommon" }] }
+      ]
+    },
+    {
+      "id": "field_forge",
+      "title": "便携焊装车",
+      "zones": [1, 2],
+      "desc": "消耗碎片换取即时变异或删牌提纯。",
+      "choices": [
+        { "id": "buy_mut", "label": "付费写入变异 (-50 碎片 → 随机卡获变异)", "min_shards": 50, "effects": [{ "op": "shards_delta", "value": -50 }, { "op": "mutate_random_card", "value": 1 }] },
+        { "id": "buy_heal", "label": "快速焊补 (-30 碎片 → +1800 生命)", "min_shards": 30, "effects": [{ "op": "shards_delta", "value": -30 }, { "op": "hp_delta", "value": 1800 }] },
+        { "id": "skip", "label": "离开 (+20 碎片)", "effects": [{ "op": "shards_delta", "value": 20 }] }
+      ]
+    },
+    {
+      "id": "orbital_drop",
+      "title": "轨道空投残骸",
+      "zones": [2],
+      "desc": "区域 2 的高价值空投，提供成型核心模块与碎片。",
+      "choices": [
+        { "id": "take_mod", "label": "回收完整模块 (+1 核心模块 · -700 生命)", "effects": [{ "op": "add_random_module", "value": 1 }, { "op": "hp_delta", "value": -700 }] },
+        { "id": "take_shards", "label": "拆解合金 (+95 碎片)", "effects": [{ "op": "shards_delta", "value": 95 }] }
+      ]
+    }
+  ]
+}

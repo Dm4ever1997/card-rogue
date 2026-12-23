@@ -1,0 +1,133 @@
+{
+  "version": "1.0",
+  "modules": [
+    {
+      "id": "burn_spread_on_death",
+      "name": "恒星余烬",
+      "affinity": "thermal",
+      "rarity": "uncommon",
+      "effect": { "kind": "burn_death_spread", "range_tiles": 2, "mult_pct": 100 },
+      "desc": "带点燃的敌人死亡时，将点燃传染给左右 2 格内敌人并铺火。"
+    },
+    {
+      "id": "white_hot",
+      "name": "白炽核心",
+      "affinity": "thermal",
+      "rarity": "rare",
+      "effect": { "kind": "burning_vuln_pct", "value": 25 },
+      "desc": "处于点燃状态的敌人受到的所有伤害 +25%。"
+    },
+    {
+      "id": "oxy_amplifier",
+      "name": "高压氧阀",
+      "affinity": "thermal",
+      "rarity": "common",
+      "effect": { "kind": "deflagration_bonus_pct", "value": 50 },
+      "desc": "爆燃反应伤害 +50%，且每次爆燃回复 10% 过载降温。"
+    },
+    {
+      "id": "thermal_shield_vent",
+      "name": "热能导流片",
+      "affinity": "thermal",
+      "rarity": "common",
+      "effect": { "kind": "hazard_to_shield", "value": 300 },
+      "desc": "每当自身受环境/星象灼伤时，转而获 300 护盾并减半灼伤。"
+    },
+    {
+      "id": "collision_refund",
+      "name": "动量电容",
+      "affinity": "kinetic",
+      "rarity": "rare",
+      "effect": { "kind": "collision_gain_ep", "value": 1, "limit_per_turn": 2 },
+      "desc": "每回合前 2 次发生碰撞时，回复 1 EP。"
+    },
+    {
+      "id": "overram_weaken",
+      "name": "超载撞击器",
+      "affinity": "kinetic",
+      "rarity": "uncommon",
+      "effect": { "kind": "collision_apply_weaken", "turns": 1 },
+      "desc": "单位相互撞击后，双方附加虚弱 1 回合（伤害 -30%）。"
+    },
+    {
+      "id": "orbit_splash",
+      "name": "轨道溅射仪",
+      "affinity": "kinetic",
+      "rarity": "rare",
+      "effect": { "kind": "kinetic_splash_pct", "value": 40 },
+      "desc": "动能伤害命中时，对左右相邻格造成 40% 溅射伤害。"
+    },
+    {
+      "id": "thruster_boots",
+      "name": "矢量推进靴",
+      "affinity": "kinetic",
+      "rarity": "common",
+      "effect": { "kind": "move_self_shield", "value": 300 },
+      "desc": "每次通过卡牌位移自己时，获得 300 护盾。"
+    },
+    {
+      "id": "grav_death_boom",
+      "name": "质量坍缩核",
+      "affinity": "gravity",
+      "rarity": "uncommon",
+      "effect": { "kind": "gravity_death_boom", "dmg": 600 },
+      "desc": "身处重力井/奇点井或带坍缩的敌人死亡时，对全体造成 600 伤害。"
+    },
+    {
+      "id": "tidal_lock",
+      "name": "潮汐锁定器",
+      "affinity": "gravity",
+      "rarity": "rare",
+      "effect": { "kind": "repeat_target_bonus_pct", "value": 20, "max_stacks": 3 },
+      "desc": "连续攻击同一目标时，每次伤害 +20%（最多 3 层）。"
+    },
+    {
+      "id": "opening_wells",
+      "name": "失重起手阵列",
+      "affinity": "gravity",
+      "rarity": "uncommon",
+      "effect": { "kind": "opening_gravity_wells", "turns": 2 },
+      "desc": "每场战斗开始时，所有敌人脚下自动铺设 2 回合重力井。"
+    },
+    {
+      "id": "grav_light_core",
+      "name": "轻量化奇点",
+      "affinity": "gravity",
+      "rarity": "rare",
+      "effect": { "kind": "first_gravity_cost_minus", "value": 1 },
+      "desc": "每回合打出的第 1 张重力专属牌费用 -1（最低 0）。"
+    },
+    {
+      "id": "phase_capacitor",
+      "name": "相变电容",
+      "affinity": "universal",
+      "rarity": "rare",
+      "effect": { "kind": "shift_gain_ep", "value": 1, "limit_per_turn": 2 },
+      "desc": "每次切换主元素时，立刻抽 1 张牌并返 1 EP（每回合限 2 次）。"
+    },
+    {
+      "id": "overdrive_reactor",
+      "name": "核熔反应炉",
+      "affinity": "universal",
+      "rarity": "rare",
+      "effect": { "kind": "overdrive_shockwave_mult_pct", "value": 250, "place_fire": true },
+      "desc": "失控狂暴冲击波伤害 ×250% 并铺火；残渣自伤减半。"
+    },
+    {
+      "id": "weather_harmonizer",
+      "name": "星象调和仪",
+      "affinity": "universal",
+      "rarity": "uncommon",
+      "effect": { "kind": "retain_overwritten_weather_turns", "value": 1 },
+      "desc": "改写星象时额外保留原星象增益 1 回合（双象并存）。"
+    },
+    {
+      "id": "entropy_expander",
+      "name": "熵域扩容环",
+      "affinity": "universal",
+      "rarity": "rare",
+      "effect": { "kind": "ep_max_bonus", "value": 1 },
+      "desc": "熵上限永久 +1。"
+    }
+  ]
+}

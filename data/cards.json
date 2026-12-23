@@ -1,0 +1,890 @@
+{
+  "version": "1.0",
+  "official_ops": [
+    "damage",
+    "shield",
+    "dodge",
+    "heal",
+    "gain_ep",
+    "draw",
+    "next_cost_minus",
+    "next_damage_bonus_pct",
+    "capacitor_arm",
+    "add_overload",
+    "vent_overload",
+    "self_damage",
+    "shift_element",
+    "dual_element_resolve",
+    "move_self",
+    "push",
+    "pull",
+    "spawn_obstacle",
+    "place_tile",
+    "apply_status",
+    "detonate_burn",
+    "spread_burn",
+    "strip_shield",
+    "rewrite_weather",
+    "lock_weather",
+    "advance_weather",
+    "summon",
+    "dismantle_summon"
+  ],
+  "cards": [
+    {
+      "id": "pulse",
+      "name": "脉冲",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 500, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 1, "target": "enemy" }], "note": "击退 1 格" },
+        "thermal": { "ops": [{ "op": "apply_status", "status": "burn", "value": 300, "turns": 2, "target": "enemy" }, { "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "enemy_tile" }], "note": "点燃 300×2 并铺火" },
+        "gravity": { "ops": [{ "op": "strip_shield", "value": 250, "target": "enemy" }, { "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "enemy_tile" }], "note": "削 250 盾并铺井" }
+      },
+      "desc": "500 伤；按主元素附加击退/点燃铺火/削盾铺井。"
+    },
+    {
+      "id": "backdraft",
+      "name": "反冲",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "close",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 400, "target": "enemy" },
+        { "op": "move_self", "delta": -1 },
+        { "op": "shield", "value": 550 }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 1, "target": "enemy" }], "note": "额外击退 1 格" },
+        "thermal": { "ops": [{ "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "player_prev_tile" }], "note": "原脚下留火" },
+        "gravity": { "ops": [{ "op": "shield", "value": 400 }], "note": "额外 +400 盾" }
+      },
+      "desc": "400 伤 + 后退 1 格 + 550 盾；按主元素附加效果。"
+    },
+    {
+      "id": "focus",
+      "name": "聚焦",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 3,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "add_overload", "value": 2000 },
+        { "op": "damage", "value": 1300, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "damage", "value": 400, "pierce_pct": 50, "target": "enemy" }, { "op": "push", "value": 1, "target": "enemy" }], "note": "穿透追加 400 并击退" },
+        "thermal": { "ops": [{ "op": "detonate_burn", "mult_pct": 100, "target": "enemy" }], "note": "命中后引爆点燃" },
+        "gravity": { "ops": [{ "op": "strip_shield", "value": -1, "target": "enemy" }], "note": "击碎目标全部护盾" }
+      },
+      "desc": "过载 +20%，造成 1300 伤；按主元素穿透/引爆/碎盾。"
+    },
+    {
+      "id": "spread",
+      "name": "扩散",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "damage", "value": 750, "target": "all_enemies" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 1, "target": "all_enemies" }], "note": "全体击退 1 格" },
+        "thermal": { "ops": [{ "op": "apply_status", "status": "burn", "value": 250, "turns": 2, "target": "all_enemies" }], "note": "全体点燃 250×2" },
+        "gravity": { "ops": [{ "op": "pull", "value": 1, "target": "all_enemies" }], "note": "全体拉近 1 格" }
+      },
+      "desc": "全体 750 伤；按主元素全体击退/点燃/拉近。"
+    },
+    {
+      "id": "resonance",
+      "name": "共振",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "damage", "value": 250, "hits": 3, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 1, "target": "enemy" }], "note": "击退 1 格" },
+        "thermal": { "ops": [{ "op": "apply_status", "status": "burn", "value": 200, "turns": 2, "target": "enemy" }], "note": "点燃 200×2" },
+        "gravity": { "ops": [{ "op": "strip_shield", "value": 150, "target": "enemy" }], "note": "削 150 盾" }
+      },
+      "desc": "3 段 × 250 伤；按主元素附带效果。"
+    },
+    {
+      "id": "pull_tether",
+      "name": "牵引",
+      "category": "special",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "pull", "value": 2, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "damage", "value": 300, "target": "enemy" }], "note": "拉拽追加 300 伤" },
+        "thermal": { "ops": [{ "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "enemy_tile" }], "note": "落点铺火" },
+        "gravity": { "ops": [{ "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "enemy_tile" }], "note": "落点铺重力井" }
+      },
+      "desc": "拉近目标 2 格；按主元素追伤/铺火/铺井。"
+    },
+    {
+      "id": "meltdown_form",
+      "name": "熔城",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 5,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 2500 },
+        { "op": "damage", "value": 1700, "target": "all_enemies" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 2, "target": "all_enemies" }], "note": "全体击退 2 格" },
+        "thermal": { "ops": [{ "op": "apply_status", "status": "burn", "value": 500, "turns": 2, "target": "all_enemies" }, { "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "all_enemy_tiles" }], "note": "全体点燃 500×2 并脚下铺火" },
+        "gravity": { "ops": [{ "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "all_enemy_tiles" }, { "op": "pull", "value": 1, "target": "all_enemies" }], "note": "全体脚下铺井并拉近" }
+      },
+      "desc": "过载 +25%，全体 1700 伤；按主元素大幅重塑战场。"
+    },
+    {
+      "id": "collapse_form",
+      "name": "坍缩",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 6,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 3000 },
+        { "op": "damage", "value": 3200, "target": "enemy" }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 3, "target": "enemy" }], "note": "击退 3 格串烧" },
+        "thermal": { "ops": [{ "op": "detonate_burn", "mult_pct": 150, "target": "enemy" }], "note": "150% 倍率引爆点燃" },
+        "gravity": { "ops": [{ "op": "strip_shield", "value": -1, "target": "enemy" }, { "op": "place_tile", "tile_id": "singularity_well", "turns": 2, "target": "enemy_tile" }], "note": "清空护盾并铺奇点井" }
+      },
+      "desc": "过载 +30%，单体 3200 伤；按主元素终结处决。"
+    },
+    {
+      "id": "hard_shell",
+      "name": "硬壳",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "shield", "value": 850 }
+      ],
+      "desc": "通用：获得 850 护盾。"
+    },
+    {
+      "id": "phase_blink",
+      "name": "相位闪",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "dodge", "value": 1 },
+        { "op": "move_self", "delta": -1 }
+      ],
+      "desc": "通用：闪避下一次攻击，并后退 1 格。"
+    },
+    {
+      "id": "insulation_tape",
+      "name": "绝缘胶带",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "shield", "value": 600 },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "通用：获 600 护盾并抽 1 张。"
+    },
+    {
+      "id": "backup_battery",
+      "name": "备用电池",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 0,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "gain_ep", "value": 1 },
+        { "op": "add_overload", "value": 500 }
+      ],
+      "desc": "通用：回复 1 EP，过载 +5%。"
+    },
+    {
+      "id": "entropy_capacitor",
+      "name": "余熵电容",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "capacitor_arm", "turns": 2, "bonus_pct": 125 },
+        { "op": "shield", "value": 600 }
+      ],
+      "desc": "通用：接下来 2 回合未用完的 EP 存入电容，到期按 125% 释放；获 600 盾。"
+    },
+    {
+      "id": "overload_coil",
+      "name": "过载线圈",
+      "category": "buff",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "common",
+      "ops": [
+        { "op": "add_overload", "value": 1500 },
+        { "op": "next_damage_bonus_pct", "value": 45, "scope_filter": "any" }
+      ],
+      "desc": "通用：过载 +15%，本回合下 1 张攻击牌伤害 +45%。"
+    },
+    {
+      "id": "vent_cannon",
+      "name": "泄压炮",
+      "category": "attack",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "vent_overload", "mode": "damage", "ratio_pct": 25, "target": "enemy" }
+      ],
+      "desc": "通用：清空当前过载，按 25% 转化为对目标的炮击伤害（例：80%→2000）。"
+    },
+    {
+      "id": "coolant_shield",
+      "name": "冷却护罩",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "vent_overload", "mode": "shield", "ratio_pct": 25 }
+      ],
+      "desc": "通用：清空当前过载，按 25% 转化为护盾。"
+    },
+    {
+      "id": "field_patch",
+      "name": "应急焊补",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": true,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "heal", "value": 1500 }
+      ],
+      "desc": "通用·消耗：恢复 1500 生命（单场限 1 次）。"
+    },
+    {
+      "id": "sky_lock",
+      "name": "天象锚定",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "lock_weather", "turns": 2 },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "通用：锁定当前星象 2 回合，抽 1 张。"
+    },
+    {
+      "id": "sky_jump",
+      "name": "星象跃迁",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 0,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "advance_weather", "steps": 1 },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "通用：立即推进 1 格星象队列，抽 1 张。"
+    },
+    {
+      "id": "final_directive",
+      "name": "终末指令",
+      "category": "attack",
+      "scope": "universal",
+      "element": "",
+      "cost": 8,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 4000 },
+        { "op": "damage", "value": 4400, "target": "all_enemies" }
+      ],
+      "desc": "通用：过载 +40%，对全体敌人造成 4400 伤害。"
+    },
+    {
+      "id": "compressed_oxygen",
+      "name": "压缩氧气",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "place_tile", "tile_id": "oxygen", "turns": 3, "target": "tile" },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "通用：在指定格铺设压缩氧气（3 回合），抽 1 张。"
+    },
+    {
+      "id": "igniter_fuse",
+      "name": "引信",
+      "category": "attack",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 300, "target": "enemy" },
+        { "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "enemy_tile" }
+      ],
+      "desc": "热能：300 伤并在脚下铺火（遇氧或叠火直接触发反应/升阶）。"
+    },
+    {
+      "id": "ember_spark",
+      "name": "余烬",
+      "category": "attack",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 250, "target": "enemy" },
+        { "op": "apply_status", "status": "burn", "value": 250, "turns": 3, "target": "enemy" }
+      ],
+      "desc": "热能：250 伤并施加点燃 250×3 回合。"
+    },
+    {
+      "id": "tinder_boost",
+      "name": "火种",
+      "category": "buff",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 0,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "apply_status", "status": "burn_mult_turn", "value": 50, "turns": 1, "target": "player" },
+        { "op": "apply_status", "status": "next_thermal_extra_turn", "value": 1, "turns": 1, "target": "player" }
+      ],
+      "desc": "热能：本回合点燃伤害 +50%；下 1 张热能牌额外点燃 1 回合。"
+    },
+    {
+      "id": "deflagration",
+      "name": "爆燃",
+      "category": "attack",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 2,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "add_overload", "value": 1500 },
+        { "op": "detonate_burn", "mult_pct": 120, "target": "enemy" },
+        { "op": "spread_burn", "range_tiles": 1, "target": "enemy" }
+      ],
+      "critical_ops": [
+        { "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "enemy_tile" }
+      ],
+      "desc": "热能：过载 +15%，按 120% 引爆目标点燃并扩散至相邻格（临界追加铺火）。"
+    },
+    {
+      "id": "solar_beacon",
+      "name": "热涌信标",
+      "category": "special",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "rewrite_weather", "weather_id": "heatwave", "slot_offset": 0, "turns": 2 },
+        { "op": "add_overload", "value": 1500 },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "热能：将当前星象改写为热涌（同象超频为恒星风暴），过载 +15%，抽 1。"
+    },
+    {
+      "id": "ember_furnace_card",
+      "name": "余烬炉",
+      "category": "summon",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "summon", "summon_id": "ember_furnace", "turns": 3 }
+      ],
+      "desc": "热能：召唤轨道单位「余烬炉」（3 回合），回合初全体点燃 200×1。"
+    },
+    {
+      "id": "stellar_burn",
+      "name": "恒星灼烧",
+      "category": "attack",
+      "scope": "element",
+      "element": "thermal",
+      "cost": 7,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 3500 },
+        { "op": "damage", "value": 5000, "bonus_if_burning_pct": 30, "target": "enemy" },
+        { "op": "apply_status", "status": "burn", "value": 800, "turns": 3, "target": "enemy" }
+      ],
+      "desc": "热能：过载 +35%，5000 伤（点燃目标 +30%），再挂 800×3 点燃。"
+    },
+    {
+      "id": "force_wall_card",
+      "name": "力场壁障",
+      "category": "defense",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "spawn_obstacle", "obstacle_id": "force_wall", "turns": 2, "target": "empty_tile" },
+        { "op": "shield", "value": 400 }
+      ],
+      "desc": "通用：在空格生成力场壁障（2 回合，可挡攻击/撞击），获 400 盾。"
+    },
+    {
+      "id": "rocket_punch",
+      "name": "火箭冲拳",
+      "category": "attack",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "move_self", "delta": 1 },
+        { "op": "damage", "value": 400, "target": "enemy" },
+        { "op": "push", "value": 2, "target": "enemy" }
+      ],
+      "desc": "动能：突进 1 格，400 伤并击退 2 格。"
+    },
+    {
+      "id": "momentum_rush",
+      "name": "贯冲",
+      "category": "attack",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 550, "bonus_per_element_played": 200, "target": "enemy" }
+      ],
+      "critical_ops": [
+        { "op": "push", "value": 1, "target": "enemy" }
+      ],
+      "desc": "动能：550 伤（本回合每打过 1 张动能牌 +200；临界击退 1）。"
+    },
+    {
+      "id": "accel_track_card",
+      "name": "加速轨",
+      "category": "special",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "place_tile", "tile_id": "accel_rail", "turns": 3, "target": "tile" },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "动能：铺设加速轨（3 回合，同格叠加升为超导弹射轨），抽 1。"
+    },
+    {
+      "id": "battering_ram",
+      "name": "破城槌",
+      "category": "attack",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 3,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "add_overload", "value": 1500 },
+        { "op": "damage", "value": 1400, "bonus_if_no_shield_pct": 50, "target": "enemy" },
+        { "op": "push", "value": 3, "target": "enemy" }
+      ],
+      "desc": "动能：过载 +15%，1400 伤（无盾目标 +50%），击退 3 格。"
+    },
+    {
+      "id": "gale_generator",
+      "name": "湍流发生器",
+      "category": "special",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "rewrite_weather", "weather_id": "gale", "slot_offset": 0, "turns": 2 },
+        { "op": "draw", "value": 1 }
+      ],
+      "desc": "动能：将当前星象改写为狂风（同象超频为雷暴飓风），抽 1。"
+    },
+    {
+      "id": "sentry_drone_card",
+      "name": "哨兵机",
+      "category": "summon",
+      "scope": "element",
+      "element": "kinetic",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "summon", "summon_id": "sentry_drone", "turns": 3 }
+      ],
+      "desc": "动能：召唤轨道单位「哨兵机」（3 回合），回合初对最近敌人 400 伤并击退 1。"
+    },
+    {
+      "id": "micro_well",
+      "name": "微型重力井",
+      "category": "special",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "tile" },
+        { "op": "pull", "value": 1, "target": "all_enemies" }
+      ],
+      "desc": "重力：铺设重力井（叠放升为奇点井），全体拉近 1 格。"
+    },
+    {
+      "id": "gravity_siphon",
+      "name": "引力虹吸",
+      "category": "defense",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "pull", "value": 2, "target": "enemy" },
+        { "op": "shield", "value": 600 }
+      ],
+      "desc": "重力：将目标拉近 2 格，获 600 护盾。"
+    },
+    {
+      "id": "crushing_drop",
+      "name": "坠击",
+      "category": "attack",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 1,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 450, "bonus_if_displaced_pct": 100, "target": "enemy" }
+      ],
+      "desc": "重力：450 伤；若目标本回合被位移过则伤害翻倍。"
+    },
+    {
+      "id": "gravity_anchor",
+      "name": "重力锚",
+      "category": "special",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "rewrite_weather", "weather_id": "heavy_gravity", "slot_offset": 0, "turns": 2 },
+        { "op": "apply_status", "status": "anchor_self", "value": 1, "turns": 2, "target": "player" }
+      ],
+      "desc": "重力：将当前星象改写为超重带（同象超频为视界坍缩）；自身 2 回合免疫位移。"
+    },
+    {
+      "id": "singularity_crush",
+      "name": "奇点",
+      "category": "attack",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 4,
+      "range": "global",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 2000 },
+        { "op": "damage", "value": 1300, "ignore_shield": true, "bonus_if_in_well_pct": 100, "target": "enemy" }
+      ],
+      "desc": "重力：过载 +20%，1300 无视护盾伤害（目标在井内则翻倍）。"
+    },
+    {
+      "id": "gravity_beacon_card",
+      "name": "重力信标",
+      "category": "summon",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 2,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "uncommon",
+      "ops": [
+        { "op": "summon", "summon_id": "gravity_beacon", "turns": 3 }
+      ],
+      "desc": "重力：召唤轨道单位「重力信标」（3 回合），回合初全体虚弱 1 回合。"
+    },
+    {
+      "id": "skyfall",
+      "name": "天坠",
+      "category": "attack",
+      "scope": "element",
+      "element": "gravity",
+      "cost": 8,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "rare",
+      "ops": [
+        { "op": "add_overload", "value": 4000 },
+        { "op": "strip_shield", "value": -1, "all": true },
+        { "op": "damage", "value": 3600, "target": "all_enemies" }
+      ],
+      "desc": "重力：过载 +40%，清空全体敌人护盾并造成 3600 伤害。"
+    },
+    {
+      "id": "instant_shift",
+      "name": "瞬态跃迁",
+      "category": "special",
+      "scope": "universal",
+      "element": "",
+      "cost": 0,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "shift_element", "element": "next", "free": true, "double_bonus": true },
+        { "op": "add_overload", "value": 1000 }
+      ],
+      "desc": "通用：0 熵切换主元素并触发双倍相变红利，过载 +10%。"
+    },
+    {
+      "id": "tri_prism",
+      "name": "三棱折射",
+      "category": "attack",
+      "scope": "form",
+      "element": "",
+      "cost": 1,
+      "range": "mid",
+      "needs_target": true,
+      "exhaust": false,
+      "uncollectible": false,
+      "rarity": "starter",
+      "ops": [
+        { "op": "damage", "value": 650, "target": "enemy" },
+        { "op": "dual_element_resolve", "value": 1 }
+      ],
+      "by_element": {
+        "kinetic": { "ops": [{ "op": "push", "value": 1, "target": "enemy" }], "note": "击退 1 格" },
+        "thermal": { "ops": [{ "op": "place_tile", "tile_id": "fire", "turns": 2, "target": "enemy_tile" }], "note": "铺火 2 回合" },
+        "gravity": { "ops": [{ "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "enemy_tile" }], "note": "铺重力井 2 回合" }
+      },
+      "desc": "650 伤；若本回合切换过元素，则同时结算前后双元素附加效果。"
+    },
+    {
+      "id": "overheat_residue",
+      "name": "过热残渣",
+      "category": "status",
+      "scope": "universal",
+      "element": "",
+      "cost": 1,
+      "range": "global",
+      "needs_target": false,
+      "exhaust": true,
+      "uncollectible": true,
+      "rarity": "status",
+      "end_turn_in_hand_ops": [
+        { "op": "self_damage", "value": 400, "ignore_shield": true }
+      ],
+      "ops": [],
+      "desc": "状态·消耗：花 1 EP 排出；回合末留在手中时自伤 400（无视盾）。"
+    }
+  ]
+}
