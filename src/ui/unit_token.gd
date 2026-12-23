@@ -55,9 +55,14 @@ var _react_tween: Tween = null
 var _lunge_tween: Tween = null
 var _flash_tween: Tween = null
 var _trail_tween: Tween = null
+var _entry_tween: Tween = null
+var _shield_tween: Tween = null
+var _hp_shake_tween: Tween = null
+var _dissolve_tween: Tween = null
 var _lunge_lean: float = 0.0
 var _squash_vec: Vector2 = Vector2.ONE
 var _hit_recoil: float = 0.0
+var _dying: bool = false
 
 
 static func _get_shared_mesh() -> ArrayMesh:
@@ -534,33 +539,168 @@ func tween_to_rect(target_rect: Rect2, duration: float = 0.18) -> void:
 	_move_tween.tween_property(self, "size", target_rect.size, duration).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func play_hit_react(heavy: bool = false) -> void:
+func play_hit_react(heavy: bool = false, flash_col: Color = Color(1.65, 1.52, 1.30), knock_dir: float = 1.0) -> void:
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return
 	if _react_tween != null and _react_tween.is_valid():
 		_react_tween.kill()
 	_hit_recoil = 1.0 if heavy else 0.65
-	_squash_vec = Vector2(1.22, 0.80) if heavy else Vector2(1.12, 0.88)
+	_squash_vec = Vector2(1.24, 0.78) if heavy else Vector2(1.13, 0.88)
 	_push_shader_action()
+	var kb_px: float = (22.0 if heavy else 11.0) * knock_dir
 	_react_tween = create_tween()
 	_react_tween.set_ignore_time_scale(true)
 	_react_tween.set_parallel(true)
+	_react_tween.tween_property(self, "offset_transform_position", Vector2(kb_px, -3.0 if heavy else 0.0), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_react_tween.chain().tween_property(self, "offset_transform_position", Vector2.ZERO, 0.22 if heavy else 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_react_tween.tween_method(func(v: float) -> void:
 		_hit_recoil = v
 		_push_shader_action()
-	, _hit_recoil, 0.0, 0.28 if heavy else 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	, _hit_recoil, 0.0, 0.30 if heavy else 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_react_tween.tween_method(func(v: Vector2) -> void:
 		_squash_vec = v
 		_push_shader_action()
 	, _squash_vec, Vector2.ONE, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
+	# Micro horizontal rattle on under-foot HP bar
+	if _bot_panel != null:
+		if _hp_shake_tween != null and _hp_shake_tween.is_valid():
+			_hp_shake_tween.kill()
+		var base_bx: float = 0.0
+		_hp_shake_tween = create_tween()
+		_hp_shake_tween.set_ignore_time_scale(true)
+		_hp_shake_tween.tween_property(_bot_panel, "position:x", base_bx + (5.0 if heavy else 3.0) * knock_dir, 0.035)
+		_hp_shake_tween.tween_property(_bot_panel, "position:x", base_bx - 3.0 * knock_dir, 0.04)
+		_hp_shake_tween.tween_property(_bot_panel, "position:x", base_bx, 0.05)
+
 	if _sprite_mat != null:
 		if _flash_tween != null and _flash_tween.is_valid():
 			_flash_tween.kill()
-		_sprite_mat.set_shader_parameter("flash_amount", 1.0)
+		_sprite_mat.set_shader_parameter("flash_color", flash_col)
+		_sprite_mat.set_shader_parameter("flash_amount", 0.92 if heavy else 0.78)
 		_flash_tween = create_tween()
 		_flash_tween.set_ignore_time_scale(true)
-		_flash_tween.tween_property(_sprite_mat, "shader_parameter/flash_amount", 0.0, 0.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_flash_tween.tween_property(_sprite_mat, "shader_parameter/flash_amount", 0.0, 0.20 if heavy else 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func play_shield_block() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _sprite_mat != null:
+		if _shield_tween != null and _shield_tween.is_valid():
+			_shield_tween.kill()
+		_sprite_mat.set_shader_parameter("shield_hit_pulse", 1.0)
+		_shield_tween = create_tween()
+		_shield_tween.set_ignore_time_scale(true)
+		_shield_tween.tween_property(_sprite_mat, "shader_parameter/shield_hit_pulse", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if _shield_badge != null:
+		_shield_badge.pivot_offset_ratio = Vector2(0.5, 0.5)
+		_shield_badge.scale = Vector2(1.48, 1.48)
+		var tw: Tween = create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(_shield_badge, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func play_shield_break() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	play_hit_react(true, Color(0.75, 1.55, 2.0), -1.0 if entity_kind == "player" else 1.0)
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("shield_hit_pulse", 1.0)
+		var tw: Tween = create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(_sprite_mat, "shader_parameter/shield_hit_pulse", 0.0, 0.28)
+
+
+func play_dodge_evade() -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _lunge_tween != null and _lunge_tween.is_valid():
+		_lunge_tween.kill()
+	_lunge_tween = create_tween()
+	_lunge_tween.set_ignore_time_scale(true)
+	_lunge_tween.set_parallel(true)
+	_lunge_tween.tween_property(self, "offset_transform_position", Vector2(-34.0, -4.0), 0.08).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_property(self, "modulate:a", 0.35, 0.08)
+	_lunge_tween.chain().set_parallel(true)
+	_lunge_tween.tween_property(self, "offset_transform_position", Vector2.ZERO, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_lunge_tween.tween_property(self, "modulate:a", 1.0, 0.18)
+
+
+func play_windup_telegraph(dir_x: float, vfx: VfxLayer = null) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if vfx != null:
+		var mr: Rect2 = get_mesh_global_rect()
+		vfx.spawn_telegraph_glint(mr.position + Vector2(mr.size.x * 0.45, mr.size.y * 0.26), Color(1.9, 0.30, 0.22))
+	if _lunge_tween != null and _lunge_tween.is_valid():
+		_lunge_tween.kill()
+	_lunge_tween = create_tween()
+	_lunge_tween.set_ignore_time_scale(true)
+	_lunge_tween.tween_method(func(v: float) -> void:
+		_lunge_lean = v
+		_squash_vec = Vector2(1.10, 0.90)
+		_push_shader_action()
+	, 0.0, -dir_x * 0.55, 0.10)
+	_lunge_tween.tween_callback(func() -> void: play_lunge(dir_x, vfx))
+
+
+func play_entry_dash(from_dx: float, is_boss_drop: bool, delay_s: float, vfx: VfxLayer = null, juice: ArenaJuice = null, sfx: SfxSynth = null) -> void:
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return
+	if _entry_tween != null and _entry_tween.is_valid():
+		_entry_tween.kill()
+	if is_boss_drop:
+		offset_transform_position = Vector2(0.0, -135.0)
+		modulate.a = 0.0
+		_entry_tween = create_tween()
+		_entry_tween.set_ignore_time_scale(true)
+		if delay_s > 0.0:
+			_entry_tween.tween_interval(delay_s)
+		_entry_tween.set_parallel(true)
+		_entry_tween.tween_property(self, "offset_transform_position", Vector2.ZERO, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_entry_tween.tween_property(self, "modulate:a", 1.0, 0.10)
+		_entry_tween.chain().tween_callback(func() -> void:
+			_squash_vec = Vector2(1.28, 0.74)
+			_push_shader_action()
+			var mr: Rect2 = get_mesh_global_rect()
+			var foot_g: Vector2 = Vector2(mr.position.x + mr.size.x * 0.5, mr.end.y)
+			if vfx != null:
+				vfx.spawn_ring(foot_g, 132.0, UiTheme.COL_GOLD, 0.42)
+				vfx.spawn_dust_puff(foot_g, 0.0, 9)
+			if juice != null:
+				juice.add_trauma(0.62)
+				juice.punch_zoom(0.036, 0.28)
+			if sfx != null:
+				sfx.play("heavy_hit", -4.0, 0.78)
+		)
+		_entry_tween.tween_method(func(v: Vector2) -> void:
+			_squash_vec = v
+			_push_shader_action()
+		, Vector2(1.28, 0.74), Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		offset_transform_position = Vector2(from_dx, -8.0)
+		modulate.a = 0.0
+		var ghost_col: Color = UiTheme.element_color(_element) if entity_kind == "player" else UiTheme.COL_DANGER
+		_entry_tween = create_tween()
+		_entry_tween.set_ignore_time_scale(true)
+		if delay_s > 0.0:
+			_entry_tween.tween_interval(delay_s)
+		_entry_tween.tween_callback(func() -> void:
+			if vfx != null and _sprite_tex != null and entity_kind == "player":
+				var mr: Rect2 = get_mesh_global_rect()
+				for gi: int in range(3):
+					var gr: Rect2 = Rect2(mr.position + Vector2(from_dx * (0.35 + float(gi) * 0.22), 0.0), mr.size)
+					vfx.spawn_afterimage(_sprite_tex, gr, ghost_col, 0.26 + float(gi) * 0.05)
+		)
+		_entry_tween.set_parallel(true)
+		_entry_tween.tween_property(self, "offset_transform_position", Vector2.ZERO, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		_entry_tween.tween_property(self, "modulate:a", 1.0, 0.12)
+		_entry_tween.chain().tween_callback(func() -> void:
+			var mr2: Rect2 = get_mesh_global_rect()
+			if vfx != null:
+				vfx.spawn_dust_puff(Vector2(mr2.position.x + mr2.size.x * 0.5, mr2.end.y), -signf(from_dx), 5)
+		)
 
 
 func play_lunge(dir_x: float, vfx: VfxLayer = null) -> void:
@@ -609,20 +749,43 @@ func _push_shader_action() -> void:
 		_sprite_mat.set_shader_parameter("hit_recoil", _hit_recoil)
 
 
-func play_death_pop() -> void:
+func play_death_pop(is_boss: bool = false, vfx: VfxLayer = null) -> void:
+	if _dying:
+		return
+	_dying = true
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		queue_free()
 		return
 	if _react_tween != null and _react_tween.is_valid():
 		_react_tween.kill()
+	if _intent_crest != null:
+		_intent_crest.visible = false
+	if _bot_panel != null:
+		_bot_panel.visible = false
+	var mr: Rect2 = get_mesh_global_rect()
+	if vfx != null:
+		vfx.spawn_death_shatter(mr.get_center(), UiTheme.COL_THERMAL, is_boss)
 	if _sprite_mat != null:
-		_sprite_mat.set_shader_parameter("flash_amount", 1.0)
-	var tw: Tween = create_tween()
-	tw.set_ignore_time_scale(true)
-	tw.set_parallel(true)
-	tw.tween_property(self, "offset_transform_scale", Vector2(1.38, 0.14), 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(self, "modulate:a", 0.0, 0.26).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(queue_free)
+		_sprite_mat.set_shader_parameter("flash_color", Color(2.0, 1.55, 0.65))
+		_sprite_mat.set_shader_parameter("flash_amount", 0.90)
+		# Seed the param so Tween can resolve "shader_parameter/dissolve_amount" (unset params are invalid tween targets)
+		_sprite_mat.set_shader_parameter("dissolve_amount", 0.0)
+	var dur: float = 0.72 if is_boss else 0.48
+	_dissolve_tween = create_tween()
+	_dissolve_tween.set_ignore_time_scale(true)
+	_dissolve_tween.set_parallel(true)
+	if _sprite_mat != null:
+		_dissolve_tween.tween_property(_sprite_mat, "shader_parameter/flash_amount", 0.0, 0.18)
+		_dissolve_tween.tween_property(_sprite_mat, "shader_parameter/dissolve_amount", 1.0, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	else:
+		_dissolve_tween.tween_property(self, "modulate:a", 0.0, dur)
+	_dissolve_tween.tween_property(self, "offset_transform_position:y", -18.0, dur)
+	_dissolve_tween.chain().tween_callback(queue_free)
+
+
+func set_dissolve_preview(amount: float) -> void:
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("dissolve_amount", clampf(amount, 0.0, 1.0))
 
 
 func _spawn_aura_mote() -> void:
@@ -854,6 +1017,6 @@ func _draw() -> void:
 
 
 func _exit_tree() -> void:
-	for tw: Tween in [_move_tween, _react_tween, _lunge_tween, _flash_tween, _trail_tween]:
+	for tw: Tween in [_move_tween, _react_tween, _lunge_tween, _flash_tween, _trail_tween, _entry_tween, _shield_tween, _hp_shake_tween, _dissolve_tween]:
 		if tw != null and tw.is_valid():
 			tw.kill()

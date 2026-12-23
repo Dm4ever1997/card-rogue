@@ -30,6 +30,23 @@ func set_deal_origin(global_pt: Vector2) -> void:
 	_deal_origin_global = global_pt
 
 
+func play_opening_deal(sfx: SfxSynth) -> void:
+	if DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var empty_known: Dictionary[int, bool] = {}
+	_layout_cards(true, empty_known)
+	if sfx == null:
+		return
+	for i: int in range(_card_views.size()):
+		var delay: float = minf(0.36, float(i) * 0.062)
+		var step_i: int = i
+		var tmr: SceneTreeTimer = get_tree().create_timer(delay, true, false, true)
+		tmr.timeout.connect(func() -> void:
+			if is_instance_valid(sfx):
+				sfx.play_combo("card_draw", step_i, -10.5)
+		)
+
+
 func get_card_views() -> Array[CardView]:
 	return _card_views
 
@@ -144,6 +161,7 @@ func _layout_cards(animate: bool, prev_known: Dictionary[int, bool]) -> void:
 			cv.size = Vector2(CARD_W, CARD_H)
 			cv.rotation_degrees = target_rot
 			cv.scale = target_scale
+			cv.modulate.a = 1.0
 		else:
 			if _tweens.has(cv.instance_id):
 				var old_tw: Tween = _tweens[cv.instance_id]
@@ -167,6 +185,8 @@ func _layout_cards(animate: bool, prev_known: Dictionary[int, bool]) -> void:
 			tw.tween_property(cv, "scale", target_scale, dur).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			if is_new:
 				tw.tween_property(cv, "modulate:a", 1.0, 0.16)
+			elif cv.modulate.a < 0.99:
+				tw.tween_property(cv, "modulate:a", 1.0, 0.12)
 			_tweens[cv.instance_id] = tw
 
 

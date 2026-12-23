@@ -37,6 +37,7 @@ var _press_active: bool = false
 var _press_pos: Vector2 = Vector2.ZERO
 var _drag_emitted: bool = false
 var _is_hovered: bool = false
+var _is_mouse_hovered: bool = false
 var _tilt_cur: Vector2 = Vector2.ZERO
 var _tilt_target: Vector2 = Vector2.ZERO
 
@@ -207,10 +208,20 @@ func _build_ui() -> void:
 
 	_apply_sockets("attack")
 
-	mouse_entered.connect(_on_hover_changed.bind(true))
-	mouse_exited.connect(_on_hover_changed.bind(false))
+	mouse_entered.connect(func() -> void:
+		_is_mouse_hovered = true
+		_on_hover_changed(true)
+	)
+	mouse_exited.connect(func() -> void:
+		_is_mouse_hovered = false
+		_on_hover_changed(false)
+	)
 	focus_entered.connect(_on_hover_changed.bind(true))
 	focus_exited.connect(_on_hover_changed.bind(false))
+
+
+func is_mouse_hovered() -> bool:
+	return _is_mouse_hovered
 
 
 func _on_hover_changed(entering: bool) -> void:

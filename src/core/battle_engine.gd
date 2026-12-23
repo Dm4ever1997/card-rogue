@@ -1100,6 +1100,7 @@ func deal_calculated_damage_to_enemy(uid: int, dmg: int, pierce_pct: int, sunder
 	var sh_before: int = int(e.get("shield", 0))
 	var hp_dmg: int = _subtract_enemy_shield(e, final_dmg, pierce_pct, sunder, ignore_shield)
 	var absorbed: int = maxi(0, sh_before - int(e.get("shield", 0)))
+	var sh_broken: bool = (sh_before > 0 and int(e.get("shield", 0)) == 0)
 	e["hp"] = maxi(0, int(e.get("hp", 0)) - hp_dmg)
 	state.push_visual_event({
 		"type": "damage",
@@ -1108,6 +1109,7 @@ func deal_calculated_damage_to_enemy(uid: int, dmg: int, pierce_pct: int, sunder
 		"tile": int(e.get("tile", 0)),
 		"amount": hp_dmg,
 		"shield_absorbed": absorbed,
+		"shield_broken": sh_broken,
 		"element": elem,
 		"weak": str(e.get("weak", "")) == elem,
 		"ignore_shield": ignore_shield,
@@ -1155,6 +1157,7 @@ func deal_direct_damage_to_enemy(uid: int, dmg: int, ignore_shield: bool, _reaso
 	var sh_before: int = int(e.get("shield", 0))
 	var hp_dmg: int = _subtract_enemy_shield(e, final_dmg, 0, 0, ignore_shield)
 	var absorbed: int = maxi(0, sh_before - int(e.get("shield", 0)))
+	var sh_broken: bool = (sh_before > 0 and int(e.get("shield", 0)) == 0)
 	e["hp"] = maxi(0, int(e.get("hp", 0)) - hp_dmg)
 	state.push_visual_event({
 		"type": "damage",
@@ -1163,6 +1166,7 @@ func deal_direct_damage_to_enemy(uid: int, dmg: int, ignore_shield: bool, _reaso
 		"tile": int(e.get("tile", 0)),
 		"amount": hp_dmg,
 		"shield_absorbed": absorbed,
+		"shield_broken": sh_broken,
 		"element": "direct",
 		"weak": false,
 		"ignore_shield": ignore_shield,
@@ -1628,9 +1632,16 @@ func _apply_enemy_attack_to_player(dmg: int) -> void:
 	if state.player_dodge > 0:
 		state.player_dodge -= 1
 		state.logs.append("PLAYER_DODGED %d" % dmg)
+		state.push_visual_event({
+			"type": "dodge",
+			"tile": state.player_tile,
+			"avoided": dmg,
+		})
 		return
+	var sh_before: int = state.player_shield
 	var absorbed: int = mini(state.player_shield, dmg)
 	state.player_shield -= absorbed
+	var sh_broken: bool = (sh_before > 0 and state.player_shield == 0)
 	var hp_loss: int = dmg - absorbed
 	state.player_hp = maxi(0, state.player_hp - hp_loss)
 	state.push_visual_event({
@@ -1640,6 +1651,7 @@ func _apply_enemy_attack_to_player(dmg: int) -> void:
 		"tile": state.player_tile,
 		"amount": hp_loss,
 		"shield_absorbed": absorbed,
+		"shield_broken": sh_broken,
 		"element": "enemy",
 		"weak": false,
 		"ignore_shield": false,
@@ -1674,9 +1686,12 @@ func _apply_self_damage(dmg: int, ignore_shield: bool) -> void:
 		return
 	var hp_loss: int = dmg
 	var absorbed: int = 0
+	var sh_broken: bool = false
 	if not ignore_shield:
+		var sh_before: int = state.player_shield
 		absorbed = mini(state.player_shield, dmg)
 		state.player_shield -= absorbed
+		sh_broken = (sh_before > 0 and state.player_shield == 0)
 		hp_loss = dmg - absorbed
 	state.player_hp = maxi(0, state.player_hp - hp_loss)
 	state.push_visual_event({
@@ -1686,6 +1701,7 @@ func _apply_self_damage(dmg: int, ignore_shield: bool) -> void:
 		"tile": state.player_tile,
 		"amount": hp_loss,
 		"shield_absorbed": absorbed,
+		"shield_broken": sh_broken,
 		"element": "enemy",
 		"weak": false,
 		"ignore_shield": ignore_shield,

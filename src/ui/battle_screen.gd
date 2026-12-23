@@ -53,6 +53,7 @@ var _stage: BattleStage = null
 var _hand: FannedHand = null
 
 # Minimal Iconic Slay-the-Spire Top Bar
+var _top_bar: PanelContainer = null
 var _core_name_lbl: Label = null
 var _hp_bar: ProgressBar = null
 var _hp_lbl: Label = null
@@ -60,6 +61,7 @@ var _shield_chip: Control = null
 var _shield_num_lbl: Label = null
 var _mod_strip: HBoxContainer = null
 var _meta_lbl: Label = null
+var _last_player_hp: int = -1
 
 var _weather_slots: Array[WeatherAstrolabeSlot] = []
 var _weather_meta_lbl: Label = null
@@ -72,6 +74,8 @@ var _headline_pill: PanelContainer = null
 var _headline_lbl: Label = null
 
 # Bespoke Forged-Iron Bottom Console
+var _left_wing: Control = null
+var _right_wing: Control = null
 var _left_wing_bg: TextureRect = null
 var _right_wing_bg: TextureRect = null
 var _ep_reactor: EpReactorWidget = null
@@ -122,6 +126,11 @@ func _ready() -> void:
 	# Enable true 2D HDR Bloom on real GPU (skip headless so tests stay leak-free)
 	if DisplayServer.get_name() != "headless":
 		_setup_hdr_bloom()
+		# Main-scene launch only: open at ~1280x720 logical points on Retina instead of 640x360
+		(func() -> void:
+			if is_inside_tree() and get_tree().current_scene == self:
+				WindowFit.fit_main_window(get_window())
+		).call_deferred()
 
 	var bg: ColorRect = ColorRect.new()
 	bg.color = Color("#080B10")
@@ -233,19 +242,19 @@ func _build_battle_layout() -> void:
 	_headline_pill.add_child(_headline_lbl)
 
 	# Row 1: Sleek 54px Slay-the-Spire Iconic Top Forge Bar
-	var top_bar: PanelContainer = PanelContainer.new()
-	top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_bottom = 54.0
+	_top_bar = PanelContainer.new()
+	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_top_bar.offset_bottom = 54.0
 	var top_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.09, 0.90), Color(0.60, 0.46, 0.28, 0.85), 0, 0, 12, 4)
 	top_sb.border_width_bottom = 2
 	top_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.58)
 	top_sb.shadow_size = 8
-	top_bar.add_theme_stylebox_override("panel", top_sb)
-	_battle_root.add_child(top_bar)
+	_top_bar.add_theme_stylebox_override("panel", top_sb)
+	_battle_root.add_child(_top_bar)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
 	top_hb.add_theme_constant_override("separation", 12)
-	top_bar.add_child(top_hb)
+	_top_bar.add_child(top_hb)
 	top_hb.add_child(_build_player_strip())
 	top_hb.add_child(_build_weather_astrolabe())
 	top_hb.add_child(_build_right_top_strip())
@@ -265,7 +274,8 @@ func _build_battle_layout() -> void:
 	bottom_hb.add_theme_constant_override("separation", 6)
 	bottom_dock.add_child(bottom_hb)
 
-	bottom_hb.add_child(_build_left_console_wing())
+	_left_wing = _build_left_console_wing()
+	bottom_hb.add_child(_left_wing)
 
 	_hand = FannedHand.new()
 	_hand.card_clicked.connect(handle_card_click)
@@ -274,7 +284,8 @@ func _build_battle_layout() -> void:
 	_hand.card_hovered_view.connect(_on_hand_card_hovered_view)
 	bottom_hb.add_child(_hand)
 
-	bottom_hb.add_child(_build_right_console_wing())
+	_right_wing = _build_right_console_wing()
+	bottom_hb.add_child(_right_wing)
 
 
 func _build_player_strip() -> HBoxContainer:
@@ -920,10 +931,9 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 		vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
 	_set_battle_interactive(true)
 	refresh_all(false)
-	if sfx != null:
-		var edef: Dictionary = gd.get_encounter(engine.state.encounter_id)
-		sfx.play("boss_roar" if str(edef.get("tier", "")) == "boss" else "turn_start", -7.0)
+	_last_player_hp = engine.state.player_hp
 	_focus_default_battle_control()
+	_play_opening_cinematic()
 
 
 func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_built_deck: bool = false) -> void:
@@ -960,8 +970,35 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 	vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
 	_set_battle_interactive(true)
 	refresh_all(false)
-	sfx.play("turn_start", -7.0)
+	_last_player_hp = engine.state.player_hp
 	_focus_default_battle_control()
+	_play_opening_cinematic()
+
+
+func _play_opening_cinematic() -> void:
+	if engine == null or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	# Slide top bar & bottom console wings in crisply
+	if _top_bar != null:
+		_top_bar.offset_transform_enabled = true
+		_top_bar.offset_transform_position = Vector2(0.0, -56.0)
+		var tw_top: Tween = create_tween()
+		tw_top.set_ignore_time_scale(true)
+		tw_top.tween_property(_top_bar, "offset_transform_position", Vector2.ZERO, 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _left_wing != null:
+		_left_wing.offset_transform_enabled = true
+		_left_wing.offset_transform_position = Vector2(-64.0, 0.0)
+		var tw_l: Tween = create_tween()
+		tw_l.set_ignore_time_scale(true)
+		tw_l.tween_property(_left_wing, "offset_transform_position", Vector2.ZERO, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if _right_wing != null:
+		_right_wing.offset_transform_enabled = true
+		_right_wing.offset_transform_position = Vector2(64.0, 0.0)
+		var tw_r: Tween = create_tween()
+		tw_r.set_ignore_time_scale(true)
+		tw_r.tween_property(_right_wing, "offset_transform_position", Vector2.ZERO, 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_stage.play_battle_intro(engine.state, vfx, juice, sfx)
+	_hand.play_opening_deal(sfx)
 
 
 func _build_archetype(core_id: String) -> Dictionary:
@@ -1095,6 +1132,12 @@ func _on_hand_card_hovered(instance_id: int, entering: bool) -> void:
 
 func _on_hand_card_hovered_view(cv: CardView, entering: bool) -> void:
 	if not entering or _dragging_card_id != -1 or ui_mode == "targeting" or engine == null or cv == null:
+		_card_preview.hide_preview()
+		return
+	if vfx != null and vfx.is_intro_active():
+		_card_preview.hide_preview()
+		return
+	if not cv.is_mouse_hovered():
 		_card_preview.hide_preview()
 		return
 	var ci: CardInstance = engine.state.get_card_in_hand(cv.instance_id)
@@ -1382,7 +1425,7 @@ func refresh_all(animate: bool = true) -> void:
 	if engine == null:
 		return
 	vfx.set_overdrive_visual(engine.state.in_overdrive, juice.reduce_flash)
-	sfx.set_overdrive_ambience(engine.state.in_overdrive)
+	sfx.set_weather_ambience(engine.state.current_weather_id, engine.state.in_overdrive)
 	_refresh_top_hud()
 	_refresh_stage(animate)
 	_refresh_hand_and_piles(animate)
@@ -1398,6 +1441,16 @@ func _refresh_top_hud() -> void:
 	_hp_bar.max_value = float(maxi(1, st.player_max_hp))
 	_hp_bar.value = float(st.player_hp)
 	_hp_lbl.text = "%d / %d" % [st.player_hp, st.player_max_hp]
+	if _last_player_hp > 0 and st.player_hp < _last_player_hp and DisplayServer.get_name() != "headless":
+		_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#E5484D"), Color("#FCA5A5"), 0, 3, 0, 0))
+		var tw_hp: Tween = create_tween()
+		tw_hp.set_ignore_time_scale(true)
+		tw_hp.tween_interval(0.22)
+		tw_hp.tween_callback(func() -> void:
+			if is_instance_valid(_hp_bar):
+				_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#2EA075"), Color("#56CFA0"), 0, 3, 0, 0))
+		)
+	_last_player_hp = st.player_hp
 	_shield_chip.visible = (st.player_shield > 0 or st.shield_blocked_until_turn_start)
 	_shield_num_lbl.text = "!" if st.shield_blocked_until_turn_start else str(st.player_shield)
 

@@ -23,18 +23,74 @@ const COL_GOLD: Color = Color("#F2A83B")
 const COL_FOCUS: Color = Color("#F2A83B")
 
 
+# Bundled OFL Chinese fonts (Noto Sans SC). Never depend on host /System/Library/Fonts paths:
+# macOS 15 moved PingFang out of /System/Library/Fonts, and SystemFont then fed FreeType an empty path.
+const FONT_REGULAR_PATH: String = "res://assets/fonts/NotoSansSC-Regular.otf"
+const FONT_BOLD_PATH: String = "res://assets/fonts/NotoSansSC-Bold.otf"
+const SYSTEM_FALLBACK_NAMES: Array[String] = ["PingFang SC", "Hiragino Sans GB", "Heiti SC", "STHeiti", "Arial Unicode MS"]
+
+static var _font_regular: Font = null
+static var _font_bold: Font = null
+static var _system_fallbacks: Array[Font] = []
+static var _system_fallbacks_ready: bool = false
+
+
+## Regular UI font: bundled Noto Sans SC, then validated system fonts, then the engine fallback.
+static func get_ui_font() -> Font:
+	if _font_regular == null:
+		_font_regular = _load_bundled_font(FONT_REGULAR_PATH)
+	return _font_regular
+
+
+static func get_ui_font_bold() -> Font:
+	if _font_bold == null:
+		_font_bold = _load_bundled_font(FONT_BOLD_PATH)
+		if _font_bold == null:
+			_font_bold = get_ui_font()
+	return _font_bold
+
+
+static func _load_bundled_font(path: String) -> Font:
+	var f: Font = null
+	if ResourceLoader.exists(path):
+		f = ResourceLoader.load(path) as Font
+	var fbs: Array[Font] = _get_system_fallbacks()
+	if f == null:
+		push_warning("UiTheme: bundled font missing: %s" % path)
+		if not fbs.is_empty():
+			return fbs[0]
+		return ThemeDB.fallback_font
+	if not fbs.is_empty():
+		var chain: Array[Font] = []
+		chain.assign(fbs)
+		f.fallbacks = chain
+	return f
+
+
+## Only system fonts whose resolved file really exists are used (never an empty / missing path).
+static func _get_system_fallbacks() -> Array[Font]:
+	if _system_fallbacks_ready:
+		return _system_fallbacks
+	_system_fallbacks_ready = true
+	if DisplayServer.get_name() == "headless":
+		return _system_fallbacks
+	for fam: String in SYSTEM_FALLBACK_NAMES:
+		var p: String = OS.get_system_font_path(fam)
+		if p == "" or not FileAccess.file_exists(p):
+			continue
+		var ff: FontFile = FontFile.new()
+		if ff.load_dynamic_font(p) == OK:
+			ff.allow_system_fallback = false
+			_system_fallbacks.append(ff)
+			break
+	return _system_fallbacks
+
+
 static func build_theme() -> Theme:
 	var th: Theme = Theme.new()
-	var sys_font: SystemFont = SystemFont.new()
-	sys_font.font_names = PackedStringArray([
-		"PingFang SC",
-		"Hiragino Sans GB",
-		"Heiti SC",
-		"STHeiti",
-		"Arial Unicode MS",
-	])
-	th.default_font = sys_font
+	th.default_font = get_ui_font()
 	th.default_font_size = 14
+	th.set_font("font", "Button", get_ui_font_bold())
 
 	th.set_color("font_color", "Label", COL_TEXT)
 	th.set_color("font_color", "Button", COL_TEXT)

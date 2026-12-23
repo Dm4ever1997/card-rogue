@@ -13,15 +13,19 @@ var _target: Control = null
 var _t: float = 0.0
 var _last_usec: int = 0
 var _hitstop_until: int = 0
+var _hitstop_cooldown_until: int = 0
 var _previous_time_scale: float = 1.0
 var _kick_offset: Vector2 = Vector2.ZERO
+var _zoom_tween: Tween = null
 
 
 func bind_target(ctrl: Control) -> void:
 	_target = ctrl
 	if is_instance_valid(_target):
 		_target.offset_transform_enabled = true
+		_target.pivot_offset_ratio = Vector2(0.5, 0.5)
 		_target.offset_transform_position = Vector2.ZERO
+		_target.offset_transform_scale = Vector2.ONE
 
 
 func set_reduce_shake(enabled: bool) -> void:
@@ -43,7 +47,21 @@ func add_kick(dir: Vector2) -> void:
 		return
 	if trauma <= 0.0 and _kick_offset.length_squared() < 0.01:
 		_last_usec = Time.get_ticks_usec()
-	_kick_offset = (_kick_offset + dir).limit_length(18.0)
+	_kick_offset = (_kick_offset + dir).limit_length(22.0)
+
+
+func punch_zoom(amount: float = 0.032, duration: float = 0.22) -> void:
+	if reduce_shake or amount <= 0.0 or not is_instance_valid(_target) or not is_inside_tree():
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	if _zoom_tween != null and _zoom_tween.is_valid():
+		_zoom_tween.kill()
+	_target.pivot_offset_ratio = Vector2(0.5, 0.5)
+	_target.offset_transform_scale = Vector2(1.0 + amount, 1.0 + amount)
+	_zoom_tween = create_tween()
+	_zoom_tween.set_ignore_time_scale(true)
+	_zoom_tween.tween_property(_target, "offset_transform_scale", Vector2.ONE, maxf(0.08, duration)).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 func hit_stop(duration: float = 0.045, slow: float = 0.12) -> void:
@@ -51,10 +69,16 @@ func hit_stop(duration: float = 0.045, slow: float = 0.12) -> void:
 		return
 	if DisplayServer.get_name() == "headless":
 		return
+	var now: int = Time.get_ticks_usec()
+	# Prevent multi-hit lockups by enforcing a brief cooldown between distinct hit-stops
+	if _hitstop_until == 0 and now < _hitstop_cooldown_until:
+		return
+	var capped: float = minf(duration, 0.11)
 	if _hitstop_until == 0:
 		_previous_time_scale = Engine.time_scale
-	_hitstop_until = maxi(_hitstop_until, Time.get_ticks_usec() + ceili(duration * 1000000.0))
-	Engine.time_scale = minf(Engine.time_scale, maxf(slow, 0.0))
+	_hitstop_until = maxi(_hitstop_until, now + ceili(capped * 1000000.0))
+	_hitstop_cooldown_until = _hitstop_until + 90000
+	Engine.time_scale = minf(Engine.time_scale, maxf(slow, 0.04))
 
 
 func _restore_time_scale() -> void:
@@ -66,9 +90,14 @@ func _restore_time_scale() -> void:
 func reset_now() -> void:
 	trauma = 0.0
 	_kick_offset = Vector2.ZERO
+	_hitstop_cooldown_until = 0
 	_restore_time_scale()
+	if _zoom_tween != null and _zoom_tween.is_valid():
+		_zoom_tween.kill()
+		_zoom_tween = null
 	if is_instance_valid(_target):
 		_target.offset_transform_position = Vector2.ZERO
+		_target.offset_transform_scale = Vector2.ONE
 
 
 func _process(_delta: float) -> void:

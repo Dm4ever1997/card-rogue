@@ -12,9 +12,12 @@ uniform vec2 squash_stretch = vec2(1.0, 1.0); // scale anchored at foot pivot (0
 uniform float hit_recoil = 0.0;        // 0..1 whip-back + subtle RGB split
 
 uniform float flash_amount : hint_range(0.0, 1.0) = 0.0;
+uniform vec4 flash_color : source_color = vec4(1.65, 1.52, 1.30, 1.0);
 uniform float burn_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float overdrive_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float shield_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float shield_hit_pulse : hint_range(0.0, 1.0) = 0.0;
+uniform float dissolve_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 element_color : source_color = vec4(0.41, 0.71, 0.91, 1.0);
 uniform vec4 zone_rim_color : source_color = vec4(1.0, 0.72, 0.36, 1.0);
 uniform float zone_rim_dir = 1.0; // -1 left, +1 right
@@ -23,6 +26,34 @@ uniform float emissive_boost = 0.55;
 
 varying vec4 v_modulate;
 varying vec2 v_orig_uv;
+
+float hash21(vec2 p) {
+	p = fract(p * vec2(123.34, 456.21));
+	p += dot(p, p + 45.32);
+	return fract(p.x * p.y);
+}
+
+float value_noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	vec2 u = f * f * (3.0 - 2.0 * f);
+	float a = hash21(i);
+	float b = hash21(i + vec2(1.0, 0.0));
+	float c = hash21(i + vec2(0.0, 1.0));
+	float d = hash21(i + vec2(1.0, 1.0));
+	return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+float fbm_noise(vec2 p) {
+	float v = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < 3; i++) {
+		v += amp * value_noise(p);
+		p = p * 2.07 + vec2(13.1, 7.7);
+		amp *= 0.5;
+	}
+	return v;
+}
 
 void vertex() {
 	v_modulate = COLOR;
@@ -170,15 +201,43 @@ void fragment() {
 			col += vec3(1.85, 0.56, 0.14) * (full_edge * 0.75 + smoothstep(0.55, 0.95, uv.y) * 0.25) * burn_amount * fl;
 		}
 
-		// Translucent cyan metallic sheen on shielded units
-		if (shield_amount > 0.01) {
+		// Translucent cyan metallic sheen on shielded units + shield block ripple!
+		if (shield_amount > 0.01 || shield_hit_pulse > 0.01) {
 			float hex_wave = 0.6 + 0.4 * sin(uv.y * 32.0 - TIME * 4.0);
 			col += vec3(0.45, 0.95, 1.55) * full_edge * shield_amount * 0.42 * hex_wave;
+			if (shield_hit_pulse > 0.01) {
+				float band = 0.5 + 0.5 * sin(uv.y * 44.0 - TIME * 16.0);
+				col += vec3(0.55, 1.38, 1.95) * shield_hit_pulse * (0.35 + 0.45 * band + 0.35 * full_edge);
+			}
 		}
 
-		// White-gold impact hit flash (pushes >1.3 HDR for snappy bloom pop!)
-		col = mix(col, vec3(1.65, 1.52, 1.30), flash_amount);
+		// Luminance-preserving commercial impact hit flash (keeps linework & armor shading readable!)
+		if (flash_amount > 0.005) {
+			float luma = dot(tex.rgb, vec3(0.299, 0.587, 0.114));
+			vec3 shaded_flash = flash_color.rgb * mix(0.50, 1.15, luma);
+			col = mix(col, shaded_flash, flash_amount * 0.72);
+			col += flash_color.rgb * full_edge * flash_amount * 0.44;
+		}
 
-		COLOR = vec4(col, tex.a) * v_modulate;
+		// Smooth organic FBM molten-ember death erosion dissolve (zero impact when dissolve_amount <= 0.001)
+		float out_alpha = tex.a;
+		if (dissolve_amount > 0.001) {
+			float n_fbm = fbm_noise(uv * vec2(7.5, 9.5) + vec2(anim_phase * 1.7, 0.0));
+			float noise_v = n_fbm * 0.74 + (1.0 - uv.y) * 0.26;
+			float burn_band = 0.11;
+			float char_band = 0.16;
+			if (noise_v < dissolve_amount) {
+				out_alpha = 0.0;
+			} else if (noise_v < dissolve_amount + burn_band) {
+				float edge_t = 1.0 - (noise_v - dissolve_amount) / burn_band;
+				vec3 ember_c = mix(vec3(1.85, 0.36, 0.08), vec3(2.35, 1.68, 0.56), edge_t * edge_t);
+				col = mix(col, ember_c, 0.90 * edge_t + 0.10);
+			} else if (noise_v < dissolve_amount + char_band) {
+				float char_t = 1.0 - (noise_v - dissolve_amount - burn_band) / (char_band - burn_band);
+				col = mix(col, col * 0.28 + vec3(0.22, 0.06, 0.02), char_t * 0.72);
+			}
+		}
+
+		COLOR = vec4(col, out_alpha) * v_modulate;
 	}
 }

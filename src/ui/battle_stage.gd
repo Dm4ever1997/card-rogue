@@ -40,6 +40,8 @@ var _preview_push_delta: int = 0
 var _preview_push_tile: int = -1
 
 var _anim_t: float = 0.0
+var _combo_step: int = 0
+var _intro_bg_tween: Tween = null
 var _back_particles: Array[Dictionary] = []
 var _front_particles: Array[Dictionary] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -390,7 +392,8 @@ func sync_from_state(
 		var dt: UnitToken = _tokens[dk]
 		_tokens.erase(dk)
 		if animate:
-			dt.play_death_pop()
+			var is_boss_tok: bool = (dt.size_tiles >= 2 or dt.unit_def_id.begins_with("boss_"))
+			dt.play_death_pop(is_boss_tok, null)
 		else:
 			dt.queue_free()
 
@@ -483,112 +486,251 @@ func _token_rect(tile_idx: int, sz_tiles: int, def_id: String = "") -> Rect2:
 	return Rect2(full.position.x + 2.0, tok_y, full.size.x - 4.0, tok_h)
 
 
+func play_battle_intro(state: BattleState, vfx: VfxLayer, juice: ArenaJuice, sfx: SfxSynth) -> void:
+	if state == null or DisplayServer.get_name() == "headless" or not is_inside_tree():
+		return
+	var edef: Dictionary = state.gd.get_encounter(state.encounter_id)
+	var is_boss: bool = (str(edef.get("tier", "")) == "boss")
+	var zone_num: int = int(roundf(float(edef.get("zone", 1))))
+	var enc_name: String = str(edef.get("name", state.encounter_id))
+	var clean_name: String = enc_name.get_slice("·", 1) if (is_boss and enc_name.contains("首领·")) else enc_name
+	var wdef: Dictionary = state.gd.get_weather(state.current_weather_id)
+	var title: String = ("【区域%d首领】%s" % [zone_num, clean_name]) if is_boss else enc_name
+	var subtitle: String = "星象 · %s" % str(wdef.get("name", ""))
+	var accent: Color = UiTheme.COL_OVERDRIVE if is_boss else UiTheme.COL_GOLD
+
+	if _bg_rect != null:
+		if _intro_bg_tween != null and _intro_bg_tween.is_valid():
+			_intro_bg_tween.kill()
+		_bg_rect.pivot_offset_ratio = Vector2(0.5, 0.5)
+		_bg_rect.scale = Vector2(1.06, 1.06)
+		_intro_bg_tween = create_tween()
+		_intro_bg_tween.set_ignore_time_scale(true)
+		_intro_bg_tween.tween_property(_bg_rect, "scale", Vector2.ONE, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+	if vfx != null:
+		vfx.play_intro_overlay(title, subtitle, accent, is_boss)
+	if sfx != null:
+		sfx.play("battle_intro_boss" if is_boss else "battle_intro_normal", -5.0 if is_boss else -6.5)
+
+	if _tokens.has("player"):
+		_tokens["player"].play_entry_dash(-135.0, false, 0.04, vfx, juice, sfx)
+
+	var e_idx: int = 0
+	for k: String in _tokens.keys():
+		if k == "player":
+			continue
+		var tok: UnitToken = _tokens[k]
+		if k.begins_with("o_"):
+			tok.play_entry_dash(0.0, false, 0.16, vfx, juice, sfx)
+		else:
+			var drop_boss: bool = (tok.size_tiles >= 2 or tok.unit_def_id.begins_with("boss_"))
+			tok.play_entry_dash(105.0, drop_boss, 0.12 + float(e_idx) * 0.08, vfx, juice, sfx)
+			e_idx += 1
+
+
 func play_visual_events(events: Array[Dictionary], vfx: VfxLayer, juice: ArenaJuice, sfx: SfxSynth) -> void:
 	if events.is_empty():
 		return
+	_combo_step = 0
 	var is_headless: bool = (DisplayServer.get_name() == "headless" or not is_inside_tree())
 	var beat: int = 0
 	for ev: Dictionary in events:
 		var ev_copy: Dictionary = ev.duplicate(true)
+		var step_snap: int = _combo_step
 		if is_headless or beat == 0:
-			_dispatch_single_event(ev_copy, vfx, juice, sfx)
+			_dispatch_single_event(ev_copy, vfx, juice, sfx, step_snap)
 		else:
-			var delay: float = minf(0.42, float(beat) * 0.068)
+			var delay: float = minf(0.46, float(beat) * 0.072)
 			var timer: SceneTreeTimer = get_tree().create_timer(delay, true, false, true)
 			timer.timeout.connect(func() -> void:
 				if is_instance_valid(self) and is_instance_valid(vfx) and is_instance_valid(juice) and is_instance_valid(sfx):
-					_dispatch_single_event(ev_copy, vfx, juice, sfx)
+					_dispatch_single_event(ev_copy, vfx, juice, sfx, step_snap)
 			)
 		var t: String = str(ev.get("type", ""))
-		if t in ["damage", "collision", "barrel_explode", "reaction", "overdrive", "enemy_attack", "shift"]:
+		if t in ["damage", "collision", "barrel_explode", "reaction", "overdrive", "enemy_attack", "shift", "dodge", "enemy_dead"]:
 			beat += 1
+		if t in ["damage", "collision", "barrel_explode", "reaction", "enemy_dead"]:
+			_combo_step += 1
 
 
-func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sfx: SfxSynth) -> void:
+func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sfx: SfxSynth, combo_step: int = 0) -> void:
 	var t: String = str(ev.get("type", ""))
 	if t == "shift":
+		var to_el: String = str(ev.get("to", "kinetic"))
 		var ppos: Vector2 = get_tile_center_global(int(ev.get("tile", 1)))
-		var col: Color = UiTheme.element_color(str(ev.get("to", "kinetic")))
-		vfx.spawn_ring(ppos, 125.0, col, 0.36)
-		vfx.spawn_burst(ppos, 22, col, 280.0)
-		vfx.show_phase_banner("相变 · %s" % UiTheme.element_cn(str(ev.get("to", ""))), col)
-		sfx.play("shift", -7.0)
+		var col: Color = UiTheme.element_color(to_el)
+		vfx.spawn_ring(ppos, 130.0, col, 0.36)
+		vfx.spawn_burst(ppos, 24, col, 290.0)
+		vfx.show_phase_banner("相变 · %s" % UiTheme.element_cn(to_el), col)
+		sfx.play("shift_%s" % to_el if to_el in ["kinetic", "thermal", "gravity"] else "shift", -7.0)
 		juice.add_trauma(0.22)
+	elif t == "dodge":
+		var dg_pos: Vector2 = get_tile_center_global(int(ev.get("tile", 1)))
+		vfx.spawn_number(dg_pos + Vector2(0, -18), "闪避!", UiTheme.COL_KINETIC, 1.08)
+		vfx.spawn_ring(dg_pos, 72.0, UiTheme.COL_KINETIC, 0.24)
+		if _tokens.has("player"):
+			_tokens["player"].play_dodge_evade()
+		sfx.play("dodge_blink", -7.5)
+	elif t == "move":
+		var f_pos: Vector2 = get_tile_center_global(int(ev.get("from_tile", 0)))
+		var to_t: int = int(ev.get("to_tile", 0))
+		var t_pos: Vector2 = get_tile_center_global(to_t)
+		var dir_x: float = signf(t_pos.x - f_pos.x)
+		vfx.spawn_dust_puff(Vector2(f_pos.x, _deck_floor_y() - 6.0), dir_x, 7)
+		vfx.spawn_dust_puff(Vector2(t_pos.x, _deck_floor_y() - 6.0), -dir_x, 5)
+	elif t == "tile_place":
+		var tp_pos: Vector2 = Vector2(get_tile_center_global(int(ev.get("tile", 0))).x, _deck_floor_y() - 10.0)
+		var tid: String = str(ev.get("tile_id", ""))
+		var tc: Color = UiTheme.COL_THERMAL if (tid == "fire" or tid == "lava") else (UiTheme.COL_GRAVITY if tid.contains("well") else UiTheme.COL_KINETIC)
+		vfx.spawn_ring(tp_pos, 96.0 if bool(ev.get("upgraded", false)) else 70.0, tc, 0.30)
+		vfx.spawn_burst(tp_pos, 12, tc, 210.0, Vector2.UP)
 	elif t == "damage":
 		var dmg: int = int(ev.get("amount", 0))
 		var sh: int = int(ev.get("shield_absorbed", 0))
+		var sh_broken: bool = bool(ev.get("shield_broken", false))
 		var is_player: bool = (str(ev.get("kind", "")) == "player")
 		var tile_i: int = int(ev.get("tile", 0))
 		var dpos: Vector2 = get_tile_center_global(tile_i)
+		var elem_s: String = str(ev.get("element", ""))
 		var is_weak: bool = bool(ev.get("weak", false))
-		var heavy: bool = (dmg >= 900 or is_weak)
-		var col: Color = UiTheme.COL_DANGER if is_player else (UiTheme.COL_GOLD if is_weak else UiTheme.element_color(str(ev.get("element", ""))))
-		if dmg > 0:
-			vfx.spawn_number(dpos, "-%d%s" % [dmg, " 弱点!" if is_weak else ""], col, 1.38 if heavy else 1.05)
-			vfx.spawn_slash(dpos, _rng.randf_range(-0.55, 0.55) if not is_player else PI, 98.0 if heavy else 74.0, col, heavy)
-			vfx.spawn_burst(dpos, 28 if heavy else 16, col, 360.0 if heavy else 260.0, Vector2(-1.0 if is_player else 1.0, -0.35))
-		elif sh > 0:
-			vfx.spawn_number(dpos, "格挡 -%d" % sh, Color("#7DD3FC"), 0.92)
-		if not is_player and _state != null:
+		var heavy: bool = (dmg >= 900 or is_weak or sh_broken)
+		var col: Color = UiTheme.COL_DANGER if is_player else (UiTheme.COL_GOLD if is_weak else UiTheme.element_color(elem_s))
+		var tk: String = "player" if is_player else "e_%d" % int(ev.get("uid", -1))
+
+		if is_player:
+			if sh > 0:
+				vfx.spawn_shield_ripple(dpos, sh_broken)
+				if _tokens.has("player"):
+					if sh_broken:
+						_tokens["player"].play_shield_break()
+					else:
+						_tokens["player"].play_shield_block()
+				if sh_broken:
+					vfx.spawn_number(dpos + Vector2(0, -48), "破盾!", Color("#7DD3FC"), 1.30)
+					sfx.play("shield_break", -4.5)
+				else:
+					sfx.play("shield_block", -7.0)
+			if dmg > 0:
+				vfx.spawn_player_hurt_vignette(heavy, juice.reduce_flash)
+				vfx.spawn_number(dpos, "-%d" % dmg, UiTheme.COL_DANGER, 1.34 if heavy else 1.08)
+				vfx.spawn_burst(dpos, 22 if heavy else 12, UiTheme.COL_DANGER, 320.0, Vector2(-1.0, -0.35))
+				if _tokens.has("player"):
+					_tokens["player"].play_hit_react(heavy, Color(1.85, 0.36, 0.28), -1.0)
+				juice.add_kick(Vector2(-15.0 if heavy else -8.0, 4.0))
+				juice.add_trauma(0.55 if heavy else 0.28)
+				if heavy:
+					juice.hit_stop(0.055, 0.12)
+				sfx.play("player_hurt", -4.5 if heavy else -7.0)
+			elif sh > 0 and not sh_broken:
+				vfx.spawn_number(dpos, "格挡 -%d" % sh, Color("#7DD3FC"), 0.94)
+			return
+
+		if sh > 0:
+			vfx.spawn_shield_ripple(dpos, sh_broken)
+			if _tokens.has(tk):
+				if sh_broken:
+					_tokens[tk].play_shield_break()
+				else:
+					_tokens[tk].play_shield_block()
+			if sh_broken:
+				vfx.spawn_number(dpos + Vector2(0, -52), "破盾!", Color("#93C5FD"), 1.34)
+				sfx.play("shield_break", -4.5)
+			elif dmg == 0:
+				vfx.spawn_number(dpos, "格挡 -%d" % sh, Color("#7DD3FC"), 0.94)
+				sfx.play("shield_block", -7.5)
+
+		if _state != null:
 			var hero_p: Vector2 = get_tile_center_global(_state.player_tile)
-			vfx.spawn_beam(hero_p, dpos, col, 0.20)
+			if elem_s == "kinetic":
+				vfx.spawn_kinetic_pierce(hero_p, dpos, heavy)
+			elif elem_s == "gravity":
+				vfx.spawn_gravity_implosion(dpos, 118.0 if heavy else 88.0, heavy)
+			else:
+				vfx.spawn_beam(hero_p, dpos, col, 0.20)
+				vfx.spawn_slash(dpos, _rng.randf_range(-0.55, 0.55), 104.0 if heavy else 76.0, col, heavy)
 			if _tokens.has("player"):
 				_tokens["player"].play_lunge(1.0, vfx)
-			juice.add_kick(Vector2(10.0 if heavy else 5.0, 2.0))
-		elif is_player:
-			juice.add_kick(Vector2(-10.0 if heavy else -5.0, 3.0))
-		var tk: String = "player" if is_player else "e_%d" % int(ev.get("uid", -1))
+
+		if is_weak:
+			vfx.spawn_crit_lines(dpos, 134.0, UiTheme.COL_GOLD)
+			vfx.spawn_slash(dpos, 0.72, 112.0, Color(1.95, 1.35, 0.35), true)
+			juice.punch_zoom(0.032, 0.22)
+
+		if dmg > 0:
+			vfx.spawn_number(dpos, "-%d%s" % [dmg, " 弱点!" if is_weak else ""], col, 1.44 if is_weak else (1.28 if heavy else 1.06))
+			vfx.spawn_burst(dpos, 30 if heavy else 16, col, 380.0 if heavy else 260.0, Vector2(1.0, -0.35))
+			vfx.spawn_dust_puff(Vector2(dpos.x, _deck_floor_y() - 6.0), 1.0, 6 if heavy else 3)
+
 		if _tokens.has(tk):
-			_tokens[tk].play_hit_react(heavy)
-		if heavy:
-			juice.add_trauma(0.50)
+			var flash_c: Color = Color(2.0, 1.65, 0.65) if is_weak else Color(1.65, 1.52, 1.30)
+			_tokens[tk].play_hit_react(heavy, flash_c, 1.0)
+
+		juice.add_kick(Vector2(12.0 if heavy else 6.0, 2.0))
+		if is_weak:
+			juice.add_trauma(0.58)
+			juice.hit_stop(0.068, 0.08)
+			sfx.play_combo("hit_weak_crit", combo_step, -4.5)
+		elif sh_broken:
+			juice.add_trauma(0.52)
+			juice.hit_stop(0.055, 0.10)
+		elif heavy:
+			juice.add_trauma(0.46)
 			juice.hit_stop(0.048, 0.10)
-			sfx.play("heavy_hit", -6.0)
+			var h_key: String = "hit_%s" % elem_s if elem_s in ["kinetic", "thermal", "gravity"] else "heavy_hit"
+			sfx.play_combo(h_key, combo_step, -5.5)
 		else:
-			juice.add_trauma(0.22)
-			sfx.play("hit", -9.0)
+			juice.add_trauma(0.20)
+			var n_key: String = "hit_%s" % elem_s if elem_s in ["kinetic", "thermal", "gravity"] else "hit"
+			sfx.play_combo(n_key, combo_step, -7.5)
 	elif t == "shield":
 		var spos: Vector2 = get_tile_center_global(int(ev.get("tile", 1)))
 		vfx.spawn_ring(spos, 84.0, Color("#68B5E8"), 0.30)
 		vfx.spawn_number(spos + Vector2(0, -18), "+盾 %d" % int(ev.get("amount", 0)), Color("#7DD3FC"), 0.96)
-		sfx.play("shield", -9.0)
+		sfx.play("shield", -8.0)
 	elif t == "collision":
 		var cpos: Vector2 = get_tile_center_global(int(ev.get("tile", 0)))
-		vfx.spawn_ring(cpos, 108.0, UiTheme.COL_KINETIC, 0.34)
-		vfx.spawn_slash(cpos, 0.0, 88.0, Color("#E0F2FE"), true)
-		vfx.spawn_burst(cpos, 26, Color("#E0F2FE"), 390.0)
-		vfx.spawn_number(cpos + Vector2(0, -24), "撞击 %d!" % int(ev.get("amount", 0)), UiTheme.COL_KINETIC, 1.24)
-		juice.add_trauma(0.52)
-		juice.hit_stop(0.045, 0.12)
-		sfx.play("collision", -6.0)
+		vfx.spawn_ring(cpos, 114.0, UiTheme.COL_KINETIC, 0.34)
+		vfx.spawn_slash(cpos, 0.0, 92.0, Color("#E0F2FE"), true)
+		vfx.spawn_burst(cpos, 28, Color("#E0F2FE"), 410.0)
+		vfx.spawn_dust_puff(Vector2(cpos.x, _deck_floor_y() - 6.0), 0.0, 9)
+		vfx.spawn_number(cpos + Vector2(0, -24), "撞击 %d!" % int(ev.get("amount", 0)), UiTheme.COL_KINETIC, 1.28)
+		juice.add_trauma(0.54)
+		juice.punch_zoom(0.024, 0.18)
+		juice.hit_stop(0.048, 0.12)
+		sfx.play_combo("collision", combo_step, -5.5)
 	elif t == "barrel_explode":
 		var bpos: Vector2 = get_tile_center_global(int(ev.get("tile", 0)))
-		vfx.spawn_ring(bpos, 165.0, Color("#FB923C"), 0.46)
-		vfx.spawn_impact_flash(bpos, 110.0, Color("#FF7A3D"), 0.22)
-		vfx.spawn_burst(bpos, 38, UiTheme.COL_THERMAL, 440.0)
-		vfx.spawn_number(bpos, "爆炸!", UiTheme.COL_GOLD, 1.48)
-		juice.add_trauma(0.76)
-		juice.hit_stop(0.06, 0.08)
-		sfx.play("explosion", -4.0)
+		vfx.spawn_ring(bpos, 178.0, Color("#FB923C"), 0.48)
+		vfx.spawn_impact_flash(bpos, 120.0, Color("#FF7A3D"), 0.24)
+		vfx.spawn_burst(bpos, 42, UiTheme.COL_THERMAL, 460.0)
+		vfx.spawn_dust_puff(Vector2(bpos.x, _deck_floor_y() - 6.0), 0.0, 12)
+		vfx.spawn_number(bpos, "爆炸!", UiTheme.COL_GOLD, 1.52)
+		juice.add_trauma(0.78)
+		juice.punch_zoom(0.036, 0.26)
+		juice.hit_stop(0.064, 0.08)
+		sfx.play("explosion", -3.5)
 	elif t == "reaction":
 		var rpos: Vector2 = get_tile_center_global(int(ev.get("tile", 0)))
 		var rid: String = str(ev.get("id", ""))
 		var rtxt: String = "爆燃!" if rid == "deflagration" else ("熔核囚笼!" if rid == "molten_cage" else ("超重弹珠!" if rid == "heavy_pinball" else "火势助推!"))
 		var rcol: Color = UiTheme.COL_THERMAL if rid != "heavy_pinball" else UiTheme.COL_GRAVITY
-		vfx.spawn_ring(rpos, 148.0, rcol, 0.44)
-		vfx.spawn_impact_flash(rpos, 96.0, rcol, 0.20)
-		vfx.spawn_burst(rpos, 32, rcol, 390.0)
-		vfx.spawn_number(rpos + Vector2(0, -22), rtxt, UiTheme.COL_GOLD, 1.38)
-		juice.add_trauma(0.58)
-		juice.hit_stop(0.05, 0.12)
-		sfx.play("explosion", -6.0)
+		vfx.spawn_ring(rpos, 152.0, rcol, 0.44)
+		vfx.spawn_impact_flash(rpos, 102.0, rcol, 0.20)
+		vfx.spawn_burst(rpos, 34, rcol, 400.0)
+		vfx.spawn_number(rpos + Vector2(0, -22), rtxt, UiTheme.COL_GOLD, 1.40)
+		juice.add_trauma(0.60)
+		juice.punch_zoom(0.028, 0.22)
+		juice.hit_stop(0.052, 0.12)
+		sfx.play("explosion", -5.0)
 	elif t == "overdrive":
 		var opos: Vector2 = get_tile_center_global(int(ev.get("tile", 1)))
-		vfx.spawn_ring(opos, 260.0, UiTheme.COL_OVERDRIVE, 0.56)
-		vfx.spawn_ring(opos, 180.0, UiTheme.COL_GOLD, 0.46)
-		vfx.spawn_burst(opos, 40, UiTheme.COL_OVERDRIVE, 460.0)
+		vfx.spawn_ring(opos, 270.0, UiTheme.COL_OVERDRIVE, 0.56)
+		vfx.spawn_ring(opos, 185.0, UiTheme.COL_GOLD, 0.46)
+		vfx.spawn_burst(opos, 42, UiTheme.COL_OVERDRIVE, 470.0)
 		vfx.show_phase_banner("失控狂暴！全伤 ×2 · 全牌 -1 费", UiTheme.COL_OVERDRIVE)
 		juice.add_trauma(0.92)
+		juice.punch_zoom(0.042, 0.30)
 		juice.hit_stop(0.08, 0.06)
 		sfx.play("overdrive", -3.0)
 	elif t == "weather_overclock":
@@ -596,16 +738,24 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 		sfx.play("shift", -4.0)
 	elif t == "enemy_dead":
 		var d_pos: Vector2 = get_tile_center_global(int(ev.get("tile", 0)))
-		vfx.spawn_burst(d_pos, 34, UiTheme.COL_DANGER, 400.0)
-		vfx.spawn_ring(d_pos, 120.0, UiTheme.COL_GOLD, 0.36)
-		sfx.play("explosion", -7.0)
+		var ek_d: String = "e_%d" % int(ev.get("uid", -1))
+		var is_b: bool = false
+		if _tokens.has(ek_d):
+			is_b = (_tokens[ek_d].size_tiles >= 2 or _tokens[ek_d].unit_def_id.begins_with("boss_"))
+			_tokens[ek_d].play_death_pop(is_b, vfx)
+			_tokens.erase(ek_d)
+		else:
+			vfx.spawn_death_shatter(d_pos, UiTheme.COL_DANGER, false)
+		juice.punch_zoom(0.032 if is_b else 0.018, 0.24)
+		sfx.play("explosion", -5.0 if is_b else -6.5, 0.85 if is_b else 1.12)
 	elif t == "enemy_attack":
 		var ek: String = "e_%d" % int(ev.get("uid", -1))
+		sfx.play("enemy_windup", -7.5)
 		if _tokens.has(ek):
-			_tokens[ek].play_lunge(-1.0, vfx)
+			_tokens[ek].play_windup_telegraph(-1.0, vfx)
 		var from_p: Vector2 = get_tile_center_global(int(ev.get("from_tile", 3)))
 		for tg_var: Variant in (ev.get("tiles", []) as Array):
-			vfx.spawn_beam(from_p, get_tile_center_global(int(tg_var)), UiTheme.COL_DANGER, 0.18)
+			vfx.spawn_beam(from_p, get_tile_center_global(int(tg_var)), UiTheme.COL_DANGER, 0.20)
 
 
 func _gui_input(event: InputEvent) -> void:
