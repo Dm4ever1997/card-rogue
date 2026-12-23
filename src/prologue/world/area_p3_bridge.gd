@@ -74,9 +74,9 @@ func _build_area_entities() -> void:
 	add_actor("P3-03", Vector2(760.0, 595.0), bridge_mark)
 	add_interactable("P3-03", Vector2(760.0, 595.0), 95.0, "proximity", "断桥桥头", { "hotspot_id": "P3-03", "type": "bridge_cross" }, bridge_mark)
 
-	# Bidirectional rope-jump crossings AFTER p3_bridge_crossed (prevents any softlock when returning from P4 to P2/P1!)
+	# Bidirectional rope-jump crossings AFTER p3_bridge_crossed (refined warm-copper + cool-cyan coiled rope anchor!)
 	var rope_w: PrologueMapActor = PrologueMapActor.new()
-	rope_w.setup_marker_only("P3-07-W", "exit", "跃回东平台")
+	rope_w.setup_rope_anchor("P3-07-W", "跃回东平台")
 	add_actor("P3-07-W", Vector2(780.0, 595.0), rope_w)
 	add_interactable("P3-07-W", Vector2(780.0, 595.0), 90.0, "interact", "借绳索跃回东侧平台", {
 		"hotspot_id": "P3-07-W",
@@ -86,7 +86,7 @@ func _build_area_entities() -> void:
 	}, rope_w)
 
 	var rope_e: PrologueMapActor = PrologueMapActor.new()
-	rope_e.setup_marker_only("P3-07-E", "exit", "跃回西平台")
+	rope_e.setup_rope_anchor("P3-07-E", "跃回西平台")
 	add_actor("P3-07-E", Vector2(1110.0, 595.0), rope_e)
 	add_interactable("P3-07-E", Vector2(1110.0, 595.0), 90.0, "interact", "借绳索跃回西侧平台（往聚居区）", {
 		"hotspot_id": "P3-07-E",
@@ -101,9 +101,9 @@ func _build_area_entities() -> void:
 	add_actor("P3-04", Vector2(1340.0, 585.0), npc_418)
 	add_interactable("P3-04", Vector2(1340.0, 595.0), 95.0, "interact", "与 418 交谈 / 打开线索板", { "hotspot_id": "P3-04", "type": "npc_418_clue" }, npc_418)
 
-	# Optional high scope (C12)
+	# Optional high scope (C12) - chip scaled to 0.58x relative to Wave 3 (~0.325)
 	var scope: PrologueMapActor = PrologueMapActor.new()
-	scope.setup_prop("P3-05", "clue_chip.png", "clue", 0.56, 0.72, "天幕观测镜")
+	scope.setup_prop("P3-05", "clue_chip.png", "clue", 0.325, 0.72, "天幕观测镜")
 	add_actor("P3-05", Vector2(1685.0, 560.0), scope)
 	add_interactable("P3-05", Vector2(1685.0, 575.0), 90.0, "interact", "使用高处观测镜", { "hotspot_id": "P3-05", "type": "clue_object", "clue_id": "C12" }, scope)
 

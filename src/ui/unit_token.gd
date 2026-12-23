@@ -15,6 +15,7 @@ var uid: int = -1
 var unit_def_id: String = ""
 var size_tiles: int = 1
 var current_tile: int = 0
+var base_z_index: int = 5
 
 var _hp: int = 1
 var _max_hp: int = 1
@@ -693,6 +694,10 @@ func play_hit_react(heavy: bool = false, flash_col: Color = Color(1.65, 1.52, 1.
 	_react_tween.set_parallel(true)
 	_react_tween.tween_property(self, "offset_transform_position", Vector2(kb_px, -3.0 if heavy else 0.0), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_react_tween.chain().tween_property(self, "offset_transform_position", Vector2.ZERO, 0.22 if heavy else 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_react_tween.tween_callback(func() -> void:
+		if not _acting_highlight and z_index != 9:
+			z_index = base_z_index
+	)
 	_react_tween.tween_method(func(v: float) -> void:
 		_hit_recoil = v
 		_push_shader_action()
@@ -880,6 +885,10 @@ func play_lunge(dir_x: float, vfx: VfxLayer = null) -> void:
 		_squash_vec = Vector2.ONE
 		_push_shader_action()
 	, dir_x * 0.95, 0.0, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_lunge_tween.chain().tween_callback(func() -> void:
+		if not _acting_highlight and z_index != 9:
+			z_index = base_z_index
+	)
 
 
 func _push_shader_action() -> void:

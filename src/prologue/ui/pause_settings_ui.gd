@@ -10,6 +10,7 @@ var _audio: PrologueAudio = null
 var _show_pause_section: bool = true
 
 var _title_lbl: Label = null
+var _close_btn: Button = null
 var _status_panel: PanelContainer = null
 var _core_lbl: Label = null
 var _supplies_lbl: Label = null
@@ -20,6 +21,10 @@ var _master_slider: HSlider = null
 var _bgm_slider: HSlider = null
 var _sfx_slider: HSlider = null
 var _amb_slider: HSlider = null
+var _master_pct_lbl: Label = null
+var _bgm_pct_lbl: Label = null
+var _sfx_pct_lbl: Label = null
+var _amb_pct_lbl: Label = null
 var _mute_chk: CheckButton = null
 var _arrow_chk: CheckButton = null
 var _speed_opt: OptionButton = null
@@ -68,11 +73,11 @@ func _build_ui() -> void:
 	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr.add_child(sp)
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "继续 [Esc]"
-	PrologueTheme.style_primary_button(close_btn)
-	close_btn.pressed.connect(_close)
-	hdr.add_child(close_btn)
+	_close_btn = Button.new()
+	_close_btn.text = "继续 [Esc]"
+	PrologueTheme.style_primary_button(_close_btn)
+	_close_btn.pressed.connect(_close)
+	hdr.add_child(_close_btn)
 
 	var body_hb: HBoxContainer = HBoxContainer.new()
 	body_hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -135,22 +140,33 @@ func _build_ui() -> void:
 	set_hdr.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
 	set_vb.add_child(set_hdr)
 
-	_master_slider = _add_slider_row(set_vb, "主音量", 0.85, func(v: float) -> void:
+	var m_row: Array = _add_slider_row(set_vb, "主音量", 0.85, func(v: float) -> void:
 		if _audio != null:
 			_audio.set_master_volume(v)
 	)
-	_bgm_slider = _add_slider_row(set_vb, "背景音乐", 0.80, func(v: float) -> void:
+	_master_slider = m_row[0] as HSlider
+	_master_pct_lbl = m_row[1] as Label
+
+	var b_row: Array = _add_slider_row(set_vb, "背景音乐", 0.80, func(v: float) -> void:
 		if _audio != null:
 			_audio.set_bgm_volume(v)
 	)
-	_sfx_slider = _add_slider_row(set_vb, "交互音效", 0.85, func(v: float) -> void:
+	_bgm_slider = b_row[0] as HSlider
+	_bgm_pct_lbl = b_row[1] as Label
+
+	var s_row: Array = _add_slider_row(set_vb, "交互音效", 0.85, func(v: float) -> void:
 		if _audio != null:
 			_audio.set_sfx_volume(v)
 	)
-	_amb_slider = _add_slider_row(set_vb, "环境氛围", 0.60, func(v: float) -> void:
+	_sfx_slider = s_row[0] as HSlider
+	_sfx_pct_lbl = s_row[1] as Label
+
+	var a_row: Array = _add_slider_row(set_vb, "环境氛围", 0.60, func(v: float) -> void:
 		if _audio != null:
 			_audio.set_ambience_volume(v)
 	)
+	_amb_slider = a_row[0] as HSlider
+	_amb_pct_lbl = a_row[1] as Label
 
 	_mute_chk = CheckButton.new()
 	_mute_chk.text = "全局静音"
@@ -188,9 +204,22 @@ func _build_ui() -> void:
 	spd_hb.add_child(_speed_opt)
 
 	var foot: HBoxContainer = HBoxContainer.new()
-	foot.alignment = BoxContainer.ALIGNMENT_END
 	foot.add_theme_constant_override("separation", 12)
 	vb.add_child(foot)
+
+	# Sleek keyboard shortcut quick-reference strip in footer
+	var key_pill: PanelContainer = PanelContainer.new()
+	key_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	key_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	key_pill.add_theme_stylebox_override("panel", PrologueTheme.make_pill(Color(0.06, 0.095, 0.16, 0.86), PrologueTheme.COL_GOLD_DIM, 14, 6))
+	foot.add_child(key_pill)
+
+	var key_lbl: Label = Label.new()
+	key_lbl.text = "WASD 移动  /  E 交互  /  M 地图  /  Tab 线索  /  Esc 菜单"
+	key_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	key_lbl.add_theme_font_size_override("font_size", 12)
+	key_lbl.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
+	key_pill.add_child(key_lbl)
 
 	_return_btn = Button.new()
 	_return_btn.text = "保存并返回标题"
@@ -202,7 +231,7 @@ func _build_ui() -> void:
 	foot.add_child(_return_btn)
 
 
-func _add_slider_row(parent: VBoxContainer, label_txt: String, init_val: float, cb: Callable) -> HSlider:
+func _add_slider_row(parent: VBoxContainer, label_txt: String, init_val: float, cb: Callable) -> Array:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 10)
 	parent.add_child(hb)
@@ -219,19 +248,40 @@ func _add_slider_row(parent: VBoxContainer, label_txt: String, init_val: float, 
 	sl.step = 0.05
 	sl.value = init_val
 	sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sl.value_changed.connect(cb)
 	hb.add_child(sl)
-	return sl
+
+	var pct_lbl: Label = Label.new()
+	pct_lbl.text = "%d%%" % int(roundf(init_val * 100.0))
+	pct_lbl.custom_minimum_size = Vector2(44.0, 0.0)
+	pct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	pct_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
+	pct_lbl.add_theme_font_size_override("font_size", 13)
+	pct_lbl.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
+	hb.add_child(pct_lbl)
+
+	sl.value_changed.connect(func(v: float) -> void:
+		pct_lbl.text = "%d%%" % int(roundf(v * 100.0))
+		cb.call(v)
+	)
+	return [sl, pct_lbl]
 
 
 func bind_audio(audio: PrologueAudio) -> void:
 	_audio = audio
 	if _audio != null and _master_slider != null:
 		_master_slider.set_value_no_signal(_audio.master_volume)
+		if _master_pct_lbl != null:
+			_master_pct_lbl.text = "%d%%" % int(roundf(_audio.master_volume * 100.0))
 		if _bgm_slider != null:
 			_bgm_slider.set_value_no_signal(_audio.bgm_volume)
+		if _bgm_pct_lbl != null:
+			_bgm_pct_lbl.text = "%d%%" % int(roundf(_audio.bgm_volume * 100.0))
 		_sfx_slider.set_value_no_signal(_audio.sfx_volume)
+		if _sfx_pct_lbl != null:
+			_sfx_pct_lbl.text = "%d%%" % int(roundf(_audio.sfx_volume * 100.0))
 		_amb_slider.set_value_no_signal(_audio.ambience_volume)
+		if _amb_pct_lbl != null:
+			_amb_pct_lbl.text = "%d%%" % int(roundf(_audio.ambience_volume * 100.0))
 		_mute_chk.set_pressed_no_signal(_audio.muted)
 
 
@@ -240,6 +290,8 @@ func open_menu(p_state: PrologueStateManager, gd: GameData, in_game: bool) -> vo
 	_status_panel.visible = in_game
 	_return_btn.visible = in_game
 	_title_lbl.text = "暂停菜单 · 状态与设置" if in_game else "系统设置"
+	if _close_btn != null:
+		_close_btn.text = "继续 [Esc]" if in_game else "返回 [Esc]"
 	if in_game and p_state != null:
 		var mods_str: String = "无"
 		if not p_state.modules.is_empty():

@@ -40,6 +40,7 @@ func _run_all() -> void:
 		"test_original_three_bgm_tracks_and_modes",
 		"test_brand_assets_icns_and_project_config",
 		"test_all_27_commercial_icons_load",
+		"test_k7_liftoff_tactical_drill_and_ui_polish",
 		"test_battle_hud_no_english_keys_and_vfx_lifecycle",
 		"test_battle_vfx_showcase_preset",
 		"test_handoff_readme_and_spec_images_no_broken_links",
@@ -161,6 +162,78 @@ func test_all_27_commercial_icons_load() -> bool:
 		assert_true(tex != null, "icon loads: %s" % iid)
 		if tex != null:
 			assert_eq(tex.get_size(), Vector2(128.0, 128.0), "icon %s is 128x128" % iid)
+	return true
+
+
+func test_k7_liftoff_tactical_drill_and_ui_polish() -> bool:
+	# 1. Bespoke K-7 liftoff artwork: 512x384 RGBA transparent corners
+	var k7_tex: Texture2D = PrologueTheme.load_prop("k7_liftoff.png")
+	assert_true(k7_tex != null, "k7_liftoff.png loads")
+	if k7_tex != null:
+		assert_eq(k7_tex.get_size(), Vector2(512.0, 384.0), "k7_liftoff.png is 512x384")
+		var img: Image = k7_tex.get_image()
+		if img != null:
+			var w: int = img.get_width()
+			var h: int = img.get_height()
+			assert_true(img.get_pixel(0, 0).a == 0.0, "k7_liftoff top-left corner transparent")
+			assert_true(img.get_pixel(w - 1, 0).a == 0.0, "k7_liftoff top-right corner transparent")
+			assert_true(img.get_pixel(0, h - 1).a == 0.0, "k7_liftoff bottom-left corner transparent")
+			assert_true(img.get_pixel(w - 1, h - 1).a == 0.0, "k7_liftoff bottom-right corner transparent")
+
+	var vp: SubViewport = SubViewport.new()
+	vp.size = Vector2i(1280, 720)
+	root.add_child(vp)
+
+	# 2. Title & Ending use "战术演练" (zero demo wording) & Ending mounts k7_liftoff.png
+	var title_ui: PrologueTitleOverlay = PrologueTitleOverlay.new()
+	vp.add_child(title_ui)
+	var end_ui: PrologueEndingOverlay = PrologueEndingOverlay.new()
+	vp.add_child(end_ui)
+	await process_frame
+
+	var title_has_drill: bool = false
+	var title_has_demo: bool = false
+	for b_node: Node in title_ui.find_children("*", "Button", true, false):
+		var bt: String = (b_node as Button).text
+		if bt == "战术演练":
+			title_has_drill = true
+		if bt.contains("演示") or bt.contains("实验室"):
+			title_has_demo = true
+	assert_true(title_has_drill, "TitleOverlay has 战术演练 button")
+	assert_eq(title_has_demo, false, "TitleOverlay has 0 demo wording")
+
+	var end_has_drill: bool = false
+	var end_has_demo: bool = false
+	for eb_node: Node in end_ui.find_children("*", "Button", true, false):
+		var ebt: String = (eb_node as Button).text
+		if ebt == "战术演练":
+			end_has_drill = true
+		if ebt.contains("演示") or ebt.contains("实验室"):
+			end_has_demo = true
+	assert_true(end_has_drill, "EndingOverlay has 战术演练 button")
+	assert_eq(end_has_demo, false, "EndingOverlay has 0 demo wording")
+	assert_true(end_ui.get_k7_texture() != null and end_ui.get_k7_texture().resource_path.ends_with("k7_liftoff.png"), "EndingOverlay mounts k7_liftoff.png")
+
+	# 3. Settings modal: live % labels and dynamic 返回/继续 [Esc]
+	var ps_modal: ProloguePauseSettingsModal = ProloguePauseSettingsModal.new()
+	vp.add_child(ps_modal)
+	await process_frame
+	ps_modal.open_menu(null, null, false)
+	assert_eq(ps_modal._close_btn.text, "返回 [Esc]", "Settings opened from title shows 返回 [Esc]")
+	assert_true(ps_modal._master_pct_lbl.text.ends_with("%"), "Settings slider shows live % readout")
+	ps_modal.open_menu(null, null, true)
+	assert_eq(ps_modal._close_btn.text, "继续 [Esc]", "Settings opened in-game shows 继续 [Esc]")
+
+	# 4. Dialogue focus hides duplicate avatar when half-body portrait exists
+	var dlg_ui: PrologueDialogueBox = PrologueDialogueBox.new()
+	vp.add_child(dlg_ui)
+	await process_frame
+	dlg_ui.start_dialogue("test_focus", [{ "speaker": "418", "portrait_id": "418", "text": "测试对话聚焦。" }], [])
+	assert_eq(dlg_ui._avatar_frame.visible, false, "DialogueBox hides duplicate square avatar when large portrait is shown")
+	assert_eq(dlg_ui._right_portrait.visible, true, "DialogueBox shows large 418 half-body portrait")
+
+	vp.queue_free()
+	await process_frame
 	return true
 
 

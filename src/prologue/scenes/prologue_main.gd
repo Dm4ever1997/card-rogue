@@ -467,6 +467,7 @@ func _process(delta: float) -> void:
 	var modal_open: bool = _is_any_modal_open() or _is_transitioning
 	if hud != null:
 		hud.set_explore_controls_visible(not modal_open)
+		hud.set_dialogue_focus(dialogue_box != null and dialogue_box.visible)
 	if player != null:
 		player.input_locked = modal_open
 		p_state.player_pos = player.position
@@ -684,6 +685,7 @@ func _handle_event_anchor(anchor_id: String) -> void:
 	p_state.set_busy(true)
 	if hud != null:
 		hud.set_explore_controls_visible(false)
+		hud.set_dialogue_focus(true)
 	dialogue_box.start_dialogue(dlg_id, dlg.get("nodes", []) as Array, choices)
 
 
@@ -784,6 +786,7 @@ func _play_dialogue_id(dialogue_id: String) -> void:
 	p_state.set_busy(true)
 	if hud != null:
 		hud.set_explore_controls_visible(false)
+		hud.set_dialogue_focus(true)
 	dialogue_box.start_dialogue(dialogue_id, dlg.get("nodes", []) as Array, [])
 
 
@@ -886,6 +889,8 @@ func _on_dialogue_finished(dialogue_id: String, choice_id: String) -> void:
 		return
 
 	p_state.set_busy(false)
+	if hud != null:
+		hud.set_dialogue_focus(false)
 	_refresh_area_and_hud()
 
 
@@ -1008,6 +1013,8 @@ func _on_pause_return_to_title() -> void:
 func _on_modal_closed() -> void:
 	if not _is_any_modal_open() and not _in_battle:
 		p_state.set_busy(false)
+	if hud != null:
+		hud.set_dialogue_focus(false)
 	_refresh_area_and_hud()
 
 

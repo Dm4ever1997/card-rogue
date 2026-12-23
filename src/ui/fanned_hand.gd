@@ -52,10 +52,23 @@ func get_card_views() -> Array[CardView]:
 
 
 func get_card_center_global(instance_id: int) -> Vector2:
+	if _base_pos.has(instance_id):
+		var bp: Vector2 = _base_pos[instance_id]
+		return global_position + bp + Vector2(CARD_W * 0.5, CARD_H * 0.25)
 	for cv: CardView in _card_views:
 		if cv.instance_id == instance_id:
 			return global_position + cv.position + Vector2(cv.size.x * 0.5, cv.size.y * 0.25)
 	return global_position + size * 0.5
+
+
+func get_card_top_center_global(instance_id: int) -> Vector2:
+	if _base_pos.has(instance_id):
+		var bp: Vector2 = _base_pos[instance_id]
+		return global_position + bp + Vector2(CARD_W * 0.5, 4.0)
+	for cv: CardView in _card_views:
+		if cv.instance_id == instance_id:
+			return global_position + cv.position + Vector2(CARD_W * 0.5, 4.0)
+	return global_position + Vector2(size.x * 0.5, 4.0)
 
 
 func sync_hand(
@@ -67,6 +80,12 @@ func sync_hand(
 ) -> void:
 	_selected_id = selected_id
 	var prev_known: Dictionary[int, bool] = _known_ids.duplicate()
+	var prev_pos: Dictionary[int, Vector2] = {}
+	var prev_rot: Dictionary[int, float] = {}
+	for old_cv: CardView in _card_views:
+		if is_instance_valid(old_cv):
+			prev_pos[old_cv.instance_id] = old_cv.position
+			prev_rot[old_cv.instance_id] = old_cv.rotation_degrees
 	_known_ids.clear()
 	for child: Node in get_children():
 		child.queue_free()
@@ -82,6 +101,9 @@ func sync_hand(
 		cv.card_drag_started.connect(func(cid: int, gpos: Vector2) -> void: card_drag_started.emit(cid, gpos))
 		cv.card_hovered.connect(_on_card_hovered.bind(cv))
 		add_child(cv)
+		if prev_pos.has(ci.instance_id):
+			cv.position = prev_pos[ci.instance_id]
+			cv.rotation_degrees = prev_rot[ci.instance_id]
 		cv.render_card(
 			ci,
 			engine,
@@ -139,14 +161,15 @@ func _layout_cards(animate: bool, prev_known: Dictionary[int, bool]) -> void:
 			target_x += -20.0 if i < active_idx else 20.0
 		target_x = clampf(target_x, 4.0, maxf(4.0, w - CARD_W - 4.0))
 
-		var arc_y: float = norm * norm * 10.0
-		var target_y: float = maxf(0.0, h - CARD_H - 2.0) + arc_y
-		var target_rot: float = clampf(norm * 5.2, -5.8, 5.8)
+		# Baseline lifted by 12px so even rightmost angled card's bottom gold text stays cleanly inside 720p!
+		var arc_y: float = norm * norm * 7.0
+		var target_y: float = (h - CARD_H - 14.0) + arc_y
+		var target_rot: float = clampf(norm * 4.2, -4.5, 4.5)
 		var target_scale: Vector2 = Vector2.ONE
 		var target_z: int = i
 
 		if is_active:
-			target_y -= 26.0
+			target_y -= 24.0
 			target_rot = 0.0
 			target_scale = Vector2(1.07, 1.07)
 			target_z = 10

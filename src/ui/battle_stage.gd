@@ -555,7 +555,8 @@ func sync_from_state(
 	var p_key: String = "player"
 	alive_keys[p_key] = true
 	var p_tok: UnitToken = _get_or_create_token(p_key)
-	p_tok.z_index = _depth_z(state.player_tile)
+	p_tok.base_z_index = _depth_z(state.player_tile)
+	p_tok.z_index = p_tok.base_z_index
 	p_tok.set_environment_context(wind_val, rim_col, rim_dir, bounce_col)
 	p_tok.sync_player(state)
 	var p_rect: Rect2 = _token_rect(state.player_tile, 1, "417")
@@ -573,7 +574,8 @@ func sync_from_state(
 		var ek: String = "e_%d" % euid
 		alive_keys[ek] = true
 		var etok: UnitToken = _get_or_create_token(ek)
-		etok.z_index = _depth_z(int(e.get("tile", 0)))
+		etok.base_z_index = _depth_z(int(e.get("tile", 0)))
+		etok.z_index = etok.base_z_index
 		etok.set_environment_context(wind_val, rim_col, -rim_dir, bounce_col)
 		etok.sync_enemy(state, e)
 		var erect: Rect2 = _token_rect(int(e.get("tile", 0)), int(e.get("size_tiles", 1)), eid)
@@ -593,7 +595,8 @@ func sync_from_state(
 		var ok: String = "o_%d" % ouid
 		alive_keys[ok] = true
 		var otok: UnitToken = _get_or_create_token(ok)
-		otok.z_index = _depth_z(int(o.get("tile", 0)))
+		otok.base_z_index = _depth_z(int(o.get("tile", 0)))
+		otok.z_index = otok.base_z_index
 		otok.set_environment_context(wind_val, rim_col, -rim_dir, bounce_col)
 		otok.sync_obstacle(state, o)
 		var orect: Rect2 = _token_rect(int(o.get("tile", 0)), 1, oid)
@@ -721,7 +724,8 @@ func _apply_hover_occlusion() -> void:
 		var tok: UnitToken = _tokens[k]
 		if not is_instance_valid(tok) or tok.is_dying():
 			continue
-		tok.z_index = Z_UNIT_ACTING if k == active_key else _depth_z(tok.current_tile)
+		tok.base_z_index = _depth_z(tok.current_tile)
+		tok.z_index = Z_UNIT_ACTING if k == active_key else tok.base_z_index
 		var fade: bool = false
 		if hov != null and tok != hov and _tile_xy(tok.current_tile).y > hov_row:
 			for c: int in _token_columns(tok):
@@ -1320,7 +1324,6 @@ func _draw_stage_overlay() -> void:
 	for i: int in range(GRID_SIZE):
 		var q: PackedVector2Array = get_tile_quad(i)
 		var outline: PackedVector2Array = PackedVector2Array([q[0], q[1], q[2], q[3], q[0]])
-		var c: Vector2 = get_tile_foot_local(i)
 		var is_danger: bool = _danger_dmg_map.has(i)
 		var is_legal: bool = (_is_targeting and _legal_tiles.has(i))
 		var is_hover: bool = (i == _hover_tile)
@@ -1337,10 +1340,15 @@ func _draw_stage_overlay() -> void:
 				var b: Vector2 = q[0].lerp(q[1], clampf(t0 + 0.12, 0.0, 1.0))
 				_stage_overlay.draw_line(a, b, Color(1.45, 0.42, 0.32, 0.32 * dp), 1.6)
 			if font != null:
-				var dp_r: Rect2 = Rect2(c.x - 26.0, c.y - 7.0, 52.0, 14.0)
-				_stage_overlay.draw_rect(dp_r, Color(0.18, 0.04, 0.05, 0.88))
-				_stage_overlay.draw_rect(dp_r, Color(0.95, 0.30, 0.28, 0.88), false, 1.0)
-				_stage_overlay.draw_string(font, Vector2(dp_r.position.x, dp_r.position.y + 10.5), "危 %d" % int(_danger_dmg_map[i]), HORIZONTAL_ALIGNMENT_CENTER, dp_r.size.x, 9, Color("#FEE2E2"))
+				# Danger damage pill strictly locked to TOP-RIGHT corner of tile (clear of unit feet & bottom-left terrain badge!)
+				var dp_w: float = 48.0
+				var dp_h: float = 15.0
+				var dp_x: float = clampf(q[1].x - dp_w - 3.0, q[0].x + 2.0, q[1].x - dp_w)
+				var dp_y: float = q[1].y + 2.0
+				var dp_r: Rect2 = Rect2(dp_x, dp_y, dp_w, dp_h)
+				var dp_sb: StyleBoxFlat = UiTheme.make_box(Color(0.18, 0.03, 0.05, 0.90), Color(0.98, 0.34, 0.30, 0.92), 1, 4, 0, 0)
+				_stage_overlay.draw_style_box(dp_sb, dp_r)
+				_stage_overlay.draw_string(font, Vector2(dp_r.position.x, dp_r.position.y + 11.0), "危 %d" % int(_danger_dmg_map[i]), HORIZONTAL_ALIGNMENT_CENTER, dp_r.size.x, 9, Color("#FEF2F2"))
 		elif is_legal:
 			var lp: float = 0.72 + 0.28 * sin(_anim_t * 5.2)
 			var lcol: Color = Color(1.35, 0.96, 0.28, 0.96) if is_hover else Color(0.28, 1.38, 0.86, 0.86 * lp)
@@ -1526,19 +1534,49 @@ func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Fo
 				var hy: float = base_y - fmod(_anim_t * 24.0 + float(hm) * 16.0, 48.0 * rs)
 				var hx: float = c.x + sin(_anim_t * 2.5 + float(hm) * 1.9) * tw * 0.24
 				canvas.draw_circle(Vector2(hx, hy), 7.0 * rs, Color(0.55, 0.12, 0.08, 0.22))
-		# Dynamic dual-layer flickering flame tongues + embers
-		var n_flames: int = 8 if kind == "lava" else 7
-		for f_i: int in range(n_flames):
-			var fx: float = c.x - tw * 0.36 + float(f_i) * (tw * 0.72 / float(maxi(1, n_flames - 1)))
-			var sway: float = sin(_anim_t * 7.4 + float(f_i) * 1.7 + float(tile_idx)) * 5.2 * rs
-			var fh: float = ((40.0 if kind == "lava" else 32.0) + sin(_anim_t * 9.5 + float(f_i) * 1.4) * 9.5) * rs
-			var fwid: float = 11.5 * rs
-			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - fwid, base_y), Vector2(fx + sway, base_y - fh), Vector2(fx + fwid, base_y),
-			]), Color(1.60, 0.38, 0.10, 0.72))
-			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - fwid * 0.48, base_y), Vector2(fx + sway * 0.55, base_y - fh * 0.62), Vector2(fx + fwid * 0.48, base_y),
-			]), Color(2.0, 1.38, 0.45, 0.88))
+		# Smooth layered glowing flame ribbons + rising gradient ember sparks (zero sharp spikes!)
+		var n_ribbons: int = 6 if kind == "lava" else 5
+		var segs: int = 5
+		for f_i: int in range(n_ribbons):
+			var u_x: float = float(f_i) / float(maxi(1, n_ribbons - 1))
+			var fx: float = lerpf(c.x - tw * 0.33, c.x + tw * 0.33, u_x)
+			var ph: float = float(f_i) * 1.65 + float(tile_idx) * 0.9
+			var fh: float = ((38.0 if kind == "lava" else 30.0) + sin(_anim_t * 6.2 + ph) * 6.5) * rs
+			var base_w: float = (12.0 if kind == "lava" else 10.0) * rs
+			if _fx_glow_tex != null:
+				var br_g: float = base_w * 1.9
+				canvas.draw_texture_rect(_fx_glow_tex, Rect2(Vector2(fx - br_g, base_y - br_g * 0.72), Vector2(br_g * 2.0, br_g * 1.25)), false, Color(1.75, 0.52, 0.14, 0.32))
+			for s_i: int in range(segs):
+				var v0: float = float(s_i) / float(segs)
+				var v1: float = float(s_i + 1) / float(segs)
+				var sw0: float = sin(_anim_t * 6.8 + ph + v0 * 2.8) * 5.0 * rs * v0
+				var sw1: float = sin(_anim_t * 6.8 + ph + v1 * 2.8) * 5.0 * rs * v1
+				var w0: float = base_w * sin((1.0 - v0 * 0.88) * PI * 0.5)
+				var w1: float = base_w * sin((1.0 - v1 * 0.88) * PI * 0.5) * 0.78
+				var p0: Vector2 = Vector2(fx + sw0, base_y - fh * v0)
+				var p1: Vector2 = Vector2(fx + sw1, base_y - fh * v1)
+				var a_out: float = (1.0 - v0 * 0.65) * 0.52
+				var col_out: Color = Color(1.65, 0.36, 0.10, a_out).lerp(Color(1.90, 0.72, 0.18, a_out * 0.85), v0)
+				canvas.draw_colored_polygon(PackedVector2Array([
+					p0 + Vector2(-w0, 0.0), p1 + Vector2(-w1, 0.0), p1 + Vector2(w1, 0.0), p0 + Vector2(w0, 0.0),
+				]), col_out)
+				if v1 <= 0.82:
+					var iw0: float = w0 * 0.48
+					var iw1: float = w1 * 0.42
+					var a_in: float = (1.0 - v0 * 0.72) * 0.74
+					canvas.draw_colored_polygon(PackedVector2Array([
+						p0 + Vector2(-iw0, 0.0), p1 + Vector2(-iw1, 0.0), p1 + Vector2(iw1, 0.0), p0 + Vector2(iw0, 0.0),
+					]), Color(2.0, 1.42, 0.52, a_in))
+		# Rising glowing ember sparks with smooth sinusoidal fade
+		for em_i: int in range(8):
+			var e_ph: float = fmod(_anim_t * (0.68 + float(em_i % 3) * 0.14) + float(em_i) * 0.17 + float(tile_idx) * 0.13, 1.0)
+			var ex: float = lerpf(c.x - tw * 0.34, c.x + tw * 0.34, float(em_i) / 7.0) + sin(_anim_t * 3.8 + float(em_i) * 2.1) * 6.0 * rs
+			var ey: float = base_y - e_ph * 54.0 * rs
+			var ea: float = sin(e_ph * PI)
+			var er: float = (2.6 - e_ph * 1.1) * rs
+			if _fx_glow_tex != null:
+				canvas.draw_texture_rect(_fx_glow_tex, Rect2(Vector2(ex - er * 2.6, ey - er * 2.6), Vector2(er * 5.2, er * 5.2)), false, Color(1.95, 0.78, 0.20, ea * 0.55))
+			canvas.draw_circle(Vector2(ex, ey), maxf(1.0, er), Color(2.0, 1.56, 0.68, ea * 0.92))
 	if kind == "gravity_well" or kind == "singularity_well" or bool(te.get("molten_cage", false)):
 		# Smooth GradientTexture2D gravity accretion halo (0 concentric ring banding!) + swirling arcs + icon
 		if _fx_glow_tex != null:
@@ -1616,15 +1654,17 @@ func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Fo
 			canvas.draw_polyline(zig, Color(0.50, 1.38, 1.95, 0.90 * ep_pulse), 2.2, true)
 			canvas.draw_polyline(zig, Color(1.65, 1.15, 2.0, 0.80 * ep_pulse), 1.0, true)
 
-	# Compact terrain pill tucked on the near edge of the tile (with crisp status/tile icon)
+	# Compact rounded terrain badge fixed to BOTTOM-LEFT corner (never overlaps top-right 危 XXX or center unit feet!)
 	if font != null:
 		var lbl: String = UiTheme.tile_badge_text(te)
 		var pill_icon: Texture2D = ArtRegistry.get_status_icon(kind)
 		var icon_sz: float = 12.0 if pill_icon != null else 0.0
-		var pill_w: float = minf(98.0, tw * 0.88)
-		var pill_r: Rect2 = Rect2(c.x - pill_w * 0.5, q[3].y - 16.0, pill_w, 15.0)
-		canvas.draw_rect(pill_r, Color(0.04, 0.05, 0.09, 0.90))
-		canvas.draw_rect(pill_r, col, false, 1.1)
+		var txt_w: float = font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		var pill_w: float = clampf(txt_w + icon_sz + 14.0, 56.0, minf(108.0, tw * 0.78))
+		var pill_x: float = clampf(q[3].x + 4.0, q[3].x + 2.0, q[2].x - pill_w - 3.0)
+		var pill_r: Rect2 = Rect2(pill_x, q[3].y - 17.5, pill_w, 15.5)
+		var pill_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.10, 0.90), Color(col.r, col.g, col.b, 0.92), 1, 4, 0, 0)
+		canvas.draw_style_box(pill_sb, pill_r)
 		if pill_icon != null:
-			canvas.draw_texture_rect(pill_icon, Rect2(pill_r.position.x + 3.0, pill_r.position.y + 1.5, icon_sz, icon_sz), false)
-		canvas.draw_string(font, Vector2(pill_r.position.x + 2.0 + icon_sz, pill_r.position.y + 11.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 4.0 - icon_sz, 8, col.lerp(Color.WHITE, 0.25))
+			canvas.draw_texture_rect(pill_icon, Rect2(pill_r.position.x + 3.0, pill_r.position.y + 1.8, icon_sz, icon_sz), false)
+		canvas.draw_string(font, Vector2(pill_r.position.x + 3.0 + icon_sz, pill_r.position.y + 11.2), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 6.0 - icon_sz, 8, col.lerp(Color.WHITE, 0.30))

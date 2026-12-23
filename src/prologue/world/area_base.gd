@@ -598,7 +598,8 @@ func _draw_portal_labels() -> void:
 		var pw: float = tsz.x + 20.0 + icon_w
 		var ph: float = 26.0
 		var px: float = clampf(pos.x - pw * 0.5, 16.0, MAP_WIDTH - pw - 16.0)
-		var py: float = clampf(pos.y - 70.0 + bob, 16.0, MAP_HEIGHT - ph - 36.0)
+		var lift_y: float = 88.0 if dstr == "down" else 70.0
+		var py: float = clampf(pos.y - lift_y + bob, 16.0, MAP_HEIGHT - ph - 36.0)
 		var pill: Rect2 = Rect2(px, py, pw, ph)
 		portal_label_layer.draw_rect(pill, Color(0.045, 0.075, 0.13, 0.90 if near else 0.78))
 		portal_label_layer.draw_rect(pill, Color(col.r, col.g, col.b, 0.95 if near else 0.65), false, 1.5)

@@ -73,11 +73,11 @@ func _build_area_entities() -> void:
 	add_actor("P4-04", Vector2(960.0, 735.0), miao)
 	add_interactable("P4-04", Vector2(960.0, 750.0), 85.0, "interact", "与苗岚交谈", { "hotspot_id": "P4-04", "type": "npc" }, miao)
 
-	# Clue object: Migration Poster (C11)
+	# Clue object: Migration Poster (C11) - scaled to 0.58x relative (~0.30) and nudged clear of wood table edge
 	var poster: PrologueMapActor = PrologueMapActor.new()
-	poster.setup_prop("P4-12", "clue_chip.png", "clue", 0.52, 0.72, "迁徙宣传单")
-	add_actor("P4-12", Vector2(1055.0, 735.0), poster)
-	add_interactable("P4-12", Vector2(1055.0, 745.0), 80.0, "interact", "查看迁徙宣传单", { "hotspot_id": "P4-12", "type": "clue_object", "clue_id": "C11" }, poster)
+	poster.setup_prop("P4-12", "clue_chip.png", "clue", 0.30, 0.72, "迁徙宣传单")
+	add_actor("P4-12", Vector2(1046.0, 768.0), poster)
+	add_interactable("P4-12", Vector2(1046.0, 772.0), 80.0, "interact", "查看迁徙宣传单", { "hotspot_id": "P4-12", "type": "clue_object", "clue_id": "C11" }, poster)
 
 	# Black Market Merchant (Fixed Shard Shop) - nudged cleanly to x=1170 for ample margin from right edge arrow
 	var merchant: PrologueMapActor = PrologueMapActor.new()

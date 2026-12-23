@@ -20,6 +20,8 @@ var _marker_y: float = -108.0
 var _t: float = 0.0
 var _steam_puffs: Array[Dictionary] = []
 var _label_tag: String = ""
+var _is_rope_anchor: bool = false
+static var _steam_tex: GradientTexture2D = null
 
 
 func setup_npc_sheet(
@@ -112,11 +114,46 @@ func setup_marker_only(id: String, mkind: String, tag: String = "") -> void:
 	actor_id = id
 	marker_kind = mkind
 	_label_tag = tag
+	_is_rope_anchor = false
 	_clear_visuals()
 	_shadow_rx = 0.0
 	_shadow_ry = 0.0
 	_marker_y = -32.0
 	queue_redraw()
+
+
+func setup_rope_anchor(id: String, tag: String = "") -> void:
+	actor_id = id
+	marker_kind = "exit"
+	_label_tag = tag
+	_is_rope_anchor = true
+	_clear_visuals()
+	_shadow_rx = 0.0
+	_shadow_ry = 0.0
+	_marker_y = -34.0
+	queue_redraw()
+
+
+static func _get_steam_tex() -> GradientTexture2D:
+	if _steam_tex != null:
+		return _steam_tex
+	var g: Gradient = Gradient.new()
+	g.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	g.offsets = PackedFloat32Array([0.0, 0.35, 0.70, 1.0])
+	g.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.85),
+		Color(1.0, 1.0, 1.0, 0.45),
+		Color(1.0, 1.0, 1.0, 0.12),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_steam_tex = GradientTexture2D.new()
+	_steam_tex.width = 64
+	_steam_tex.height = 64
+	_steam_tex.fill = GradientTexture2D.FILL_RADIAL
+	_steam_tex.fill_from = Vector2(0.5, 0.5)
+	_steam_tex.fill_to = Vector2(0.5, 0.0)
+	_steam_tex.gradient = g
+	return _steam_tex
 
 
 func enable_steam(enabled: bool) -> void:
@@ -204,17 +241,51 @@ func _draw() -> void:
 		draw_colored_polygon(ring_pts, Color(0.88, 0.22, 0.24, 0.12 * pulse))
 		draw_polyline(ring_pts, Color(0.95, 0.36, 0.36, 0.72 * pulse), 2.0, true)
 
-	# 3. Ground POI halo + floating beacon
+	# 2b. Soft radial-gradient steam puffs drawn BEHIND the floating quest diamond (offset toward pipe nozzle so zero marker occlusion!)
+	if steam_active:
+		var stex: GradientTexture2D = _get_steam_tex()
+		for pf: Dictionary in _steam_puffs:
+			var u: float = fposmod(_t * 0.48 + float(pf["phase"]), 1.0)
+			var px: float = 16.0 + float(pf["x_off"]) * 0.55 + u * 16.0 + sin(u * 4.5 + float(pf["phase"]) * TAU) * 5.0
+			var py: float = -26.0 - u * 44.0
+			var rr: float = float(pf["rad"]) * (1.2 + u * 1.9)
+			var a: float = sin(u * PI) * (1.0 - u * 0.35) * 0.42
+			if stex != null:
+				draw_texture_rect(stex, Rect2(Vector2(px - rr, py - rr), Vector2(rr * 2.0, rr * 2.0)), false, Color(0.84, 0.92, 0.98, a))
+
+	# 3. Ground POI halo + floating beacon (or bespoke warm-brass + cool-cyan coiled-rope anchor decal!)
 	if marker_active and marker_kind != "none":
 		var col: Color = _marker_color()
 		var p: float = 0.70 + 0.30 * sin(_t * 3.4)
-		var hr: float = (28.0 if highlighted else 22.0) * (0.94 + 0.08 * p)
-		var halo: PackedVector2Array = PackedVector2Array()
-		for i: int in range(25):
-			var a: float = float(i) * TAU / 24.0
-			halo.append(Vector2(cos(a) * hr, sin(a) * hr * 0.48))
-		draw_colored_polygon(halo, Color(col.r, col.g, col.b, (0.24 if highlighted else 0.14) * p))
-		draw_polyline(halo, Color(col.r, col.g, col.b, (0.92 if highlighted else 0.65) * p), 2.0 if highlighted else 1.4, true)
+		if _is_rope_anchor:
+			# Refined warm-copper anchor iron plate + coiled rope loop + subtle cool-cyan floor glow
+			var glow_tex: GradientTexture2D = _get_steam_tex()
+			if glow_tex != null:
+				var gr: float = 34.0 if highlighted else 28.0
+				draw_texture_rect(glow_tex, Rect2(Vector2(-gr, -gr * 0.50), Vector2(gr * 2.0, gr * 1.0)), false, Color(0.24, 0.80, 0.95, (0.34 if highlighted else 0.22) * p))
+			# Coiled braided rope ring (perspective ellipse)
+			var rope_outer: PackedVector2Array = PackedVector2Array()
+			var rope_inner: PackedVector2Array = PackedVector2Array()
+			for ri: int in range(25):
+				var ra: float = float(ri) * TAU / 24.0
+				rope_outer.append(Vector2(cos(ra) * 20.0, sin(ra) * 9.5))
+				rope_inner.append(Vector2(cos(ra) * 14.5, sin(ra) * 6.8))
+			draw_colored_polygon(rope_outer, Color(0.10, 0.08, 0.07, 0.58))
+			draw_polyline(rope_outer, Color("#C68B46", 0.92), 3.2, true)
+			draw_polyline(rope_inner, Color("#96612C", 0.90), 2.4, true)
+			draw_polyline(rope_outer, Color("#F4D08A", 0.55 * p), 1.0, true)
+			# Forged iron anchor bolt & warm brass shackle ring in center
+			draw_circle(Vector2.ZERO, 5.2, Color("#242B36"))
+			draw_arc(Vector2.ZERO, 5.4, 0.0, TAU, 16, Color("#E8B860"), 1.8, true)
+			draw_arc(Vector2(0.0, -3.5), 4.6, PI * 0.1, PI * 0.9, 12, Color("#68D8F0", 0.85 * p), 1.6, true)
+		else:
+			var hr: float = (28.0 if highlighted else 22.0) * (0.94 + 0.08 * p)
+			var halo: PackedVector2Array = PackedVector2Array()
+			for i: int in range(25):
+				var a: float = float(i) * TAU / 24.0
+				halo.append(Vector2(cos(a) * hr, sin(a) * hr * 0.48))
+			draw_colored_polygon(halo, Color(col.r, col.g, col.b, (0.24 if highlighted else 0.14) * p))
+			draw_polyline(halo, Color(col.r, col.g, col.b, (0.92 if highlighted else 0.65) * p), 2.0 if highlighted else 1.4, true)
 
 		# For marker-only event anchors (e.g. P4 D1), render a tasteful pulsing diamond core inside the ring
 		if _anim_sprite == null and _static_sprite == null and marker_kind == "event":
@@ -238,7 +309,8 @@ func _draw() -> void:
 			bc + Vector2(0.0, dr),
 			bc + Vector2(-dr * 0.78, 0.0),
 		])
-		draw_colored_polygon(dia, Color(col.r, col.g, col.b, 0.94))
+		var beacon_col: Color = PrologueTheme.COL_CYAN if _is_rope_anchor else col
+		draw_colored_polygon(dia, Color(beacon_col.r, beacon_col.g, beacon_col.b, 0.94))
 		draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), Color("#FFFDF5"), 1.3, true)
 		if _anim_sprite == null and _static_sprite == null and marker_kind == "event":
 			var outer_dr: float = dr + 4.5 + 1.8 * p
@@ -258,15 +330,5 @@ func _draw() -> void:
 				var tsz: Vector2 = font.get_string_size(_label_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
 				var pill: Rect2 = Rect2(-tsz.x * 0.5 - 10.0, bc.y - 30.0, tsz.x + 20.0, 22.0)
 				draw_rect(pill, Color(0.05, 0.08, 0.14, 0.92))
-				draw_rect(pill, col, false, 1.4)
+				draw_rect(pill, beacon_col, false, 1.4)
 				draw_string(font, Vector2(pill.position.x + 10.0, pill.position.y + 15.5), _label_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, PrologueTheme.COL_TEXT_WARM)
-
-	# 4. Steam particle puffs for unfixed pipe leaks
-	if steam_active:
-		for pf: Dictionary in _steam_puffs:
-			var u: float = fposmod(_t * 0.55 + float(pf["phase"]), 1.0)
-			var px: float = float(pf["x_off"]) + sin(u * 5.0) * 6.0
-			var py: float = -34.0 - u * 54.0
-			var rr: float = float(pf["rad"]) * (0.7 + u * 1.4)
-			var a: float = sin(u * PI) * 0.42
-			draw_circle(Vector2(px, py), rr, Color(0.78, 0.90, 0.96, a))

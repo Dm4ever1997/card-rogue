@@ -51,10 +51,11 @@ func _build() -> void:
 	_pct_lbl.anchor_right = 0.96
 	_pct_lbl.anchor_top = 0.0
 	_pct_lbl.anchor_bottom = 1.0
-	_pct_lbl.add_theme_font_size_override("font_size", 10)
+	_pct_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
+	_pct_lbl.add_theme_font_size_override("font_size", 11)
 	_pct_lbl.add_theme_color_override("font_color", Color("#FFF8EB"))
-	_pct_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
-	_pct_lbl.add_theme_constant_override("outline_size", 3)
+	_pct_lbl.add_theme_color_override("font_outline_color", Color("#040508"))
+	_pct_lbl.add_theme_constant_override("outline_size", 4)
 	add_child(_pct_lbl)
 
 
@@ -65,13 +66,13 @@ func update_overload(overload_val: int, in_overdrive: bool, is_critical: bool) -
 	var pct: int = int(floor(float(overload_val) / 100.0))
 	if in_overdrive:
 		_pct_lbl.text = "狂暴 ×2 / -1费"
-		_pct_lbl.add_theme_color_override("font_color", Color("#FFE8D6"))
-	elif is_critical:
-		_pct_lbl.text = "临界 %d%%" % pct
-		_pct_lbl.add_theme_color_override("font_color", Color("#FEF08A"))
+		_pct_lbl.add_theme_color_override("font_color", Color("#FFF5EB"))
+	elif is_critical or _target_fill >= 0.55:
+		_pct_lbl.text = "临界 %d%%" % pct if is_critical else "过载 %d%%" % pct
+		_pct_lbl.add_theme_color_override("font_color", Color("#FFFBEB"))
 	else:
 		_pct_lbl.text = "过载 %d%%" % pct
-		_pct_lbl.add_theme_color_override("font_color", Color("#EFE7D6"))
+		_pct_lbl.add_theme_color_override("font_color", Color("#F3EBDC"))
 	if _tube_mat != null:
 		_tube_mat.set_shader_parameter("overdrive", 1.0 if in_overdrive else 0.0)
 		if DisplayServer.get_name() == "headless":
@@ -102,3 +103,10 @@ func _draw() -> void:
 	draw_circle(Vector2(x0 + 1.5, size.y - 6.0), 1.3, Color("#FDE68A"))
 	draw_circle(Vector2(size.x - 3.5, 6.0), 1.3, Color("#FDE68A"))
 	draw_circle(Vector2(size.x - 3.5, size.y - 6.0), 1.3, Color("#FDE68A"))
+	# High-contrast dark obsidian capsule backing behind text when fill >= 55% or overdrive
+	if _target_fill >= 0.55 or _in_overdrive:
+		var cap_w: float = minf(r.size.x - 12.0, 96.0 if _in_overdrive else 72.0)
+		var cap_h: float = 16.0
+		var cap_r: Rect2 = Rect2(r.position.x + (r.size.x - cap_w) * 0.5, (size.y - cap_h) * 0.5, cap_w, cap_h)
+		var cap_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.05, 0.08, 0.88), bd.lerp(Color.WHITE, 0.25), 1, 7, 0, 0)
+		draw_style_box(cap_sb, cap_r)

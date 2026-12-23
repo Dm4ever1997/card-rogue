@@ -8,13 +8,37 @@ signal free_battle_pressed
 var _epilogue_lbl: Label = null
 var _stats_lbl: Label = null
 var _title_btn: Button = null
+var _k7_holder: Control = null
+var _k7_img: TextureRect = null
+var _k7_glow_tex: GradientTexture2D = null
+var _anim_t: float = 0.0
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = PrologueTheme.build_theme()
 	visible = false
+	_build_glow_tex()
 	_build_ui()
+
+
+func _build_glow_tex() -> void:
+	var grad: Gradient = Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.30, 0.65, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.56),
+		Color(1.0, 1.0, 1.0, 0.14),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_k7_glow_tex = GradientTexture2D.new()
+	_k7_glow_tex.width = 128
+	_k7_glow_tex.height = 128
+	_k7_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	_k7_glow_tex.fill_from = Vector2(0.5, 0.5)
+	_k7_glow_tex.fill_to = Vector2(0.5, 0.0)
+	_k7_glow_tex.gradient = grad
 
 
 func _build_ui() -> void:
@@ -65,12 +89,24 @@ func _build_ui() -> void:
 	k7_hb.add_theme_constant_override("separation", 24)
 	vb.add_child(k7_hb)
 
-	var k7_img: TextureRect = TextureRect.new()
-	k7_img.custom_minimum_size = Vector2(210.0, 165.0)
-	k7_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	k7_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	k7_img.texture = PrologueTheme.load_prop("k7_shuttle.png")
-	k7_hb.add_child(k7_img)
+	_k7_holder = Control.new()
+	_k7_holder.name = "K7LiftoffHolder"
+	_k7_holder.custom_minimum_size = Vector2(246.0, 186.0)
+	_k7_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_k7_holder.draw.connect(_draw_k7_thruster_glow)
+	k7_hb.add_child(_k7_holder)
+
+	_k7_img = TextureRect.new()
+	_k7_img.name = "K7LiftoffSprite"
+	_k7_img.position = Vector2(0.0, 0.0)
+	_k7_img.size = Vector2(246.0, 186.0)
+	_k7_img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_k7_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_k7_img.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var liftoff_tex: Texture2D = PrologueTheme.load_prop("k7_liftoff.png")
+	_k7_img.texture = liftoff_tex if liftoff_tex != null else PrologueTheme.load_prop("k7_shuttle.png")
+	_k7_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_k7_holder.add_child(_k7_img)
 
 	_epilogue_lbl = Label.new()
 	_epilogue_lbl.custom_minimum_size = Vector2(420.0, 0.0)
@@ -103,7 +139,7 @@ func _build_ui() -> void:
 	btn_hb.add_child(clue_btn)
 
 	var battle_btn: Button = Button.new()
-	battle_btn.text = "自由 2D 战斗演示"
+	battle_btn.text = "战术演练"
 	battle_btn.custom_minimum_size = Vector2(180.0, 44.0)
 	battle_btn.pressed.connect(func() -> void: free_battle_pressed.emit())
 	btn_hb.add_child(battle_btn)
@@ -137,3 +173,39 @@ func open_ending(p_state: PrologueStateManager) -> void:
 	visible = true
 	if _title_btn != null:
 		_title_btn.grab_focus()
+
+
+func get_k7_texture() -> Texture2D:
+	return _k7_img.texture if _k7_img != null else null
+
+
+func _process(delta: float) -> void:
+	if not visible or DisplayServer.get_name() == "headless":
+		return
+	_anim_t += delta
+	if _k7_img != null:
+		# Subtle orbital ascent float & breathing pitch
+		_k7_img.position = Vector2(sin(_anim_t * 1.1) * 2.5, sin(_anim_t * 2.2) * 4.2)
+	if _k7_holder != null:
+		_k7_holder.queue_redraw()
+
+
+func _draw_k7_thruster_glow() -> void:
+	if _k7_holder == null or _k7_glow_tex == null:
+		return
+	var sz: Vector2 = _k7_holder.size
+	var pulse: float = 0.72 + 0.28 * sin(_anim_t * 6.4)
+	# Twin plasma thruster glow centered near lower-left exhaust plume
+	var exhaust_c: Vector2 = Vector2(sz.x * 0.24, sz.y * 0.64) + (_k7_img.position if _k7_img != null else Vector2.ZERO)
+	_k7_holder.draw_texture_rect(
+		_k7_glow_tex,
+		Rect2(exhaust_c - Vector2(68.0, 58.0), Vector2(136.0, 116.0)),
+		false,
+		Color(0.32, 0.82, 1.0, 0.30 * pulse)
+	)
+	_k7_holder.draw_texture_rect(
+		_k7_glow_tex,
+		Rect2(exhaust_c - Vector2(36.0, 32.0), Vector2(72.0, 64.0)),
+		false,
+		Color(1.0, 0.78, 0.34, 0.34 * pulse)
+	)

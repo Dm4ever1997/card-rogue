@@ -8,12 +8,13 @@ signal return_to_menu_requested
 const CORE_IDS: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
 
 # Explicit Global UI Z-Index hierarchy (BattleScreen root = 0)
+# Strict monotonic order: Modals (80..100) > Hover Detail (55) > Card Preview (45) > Hand (30..40) > VFX (24) > Top HUD (20) > Stage (0)
 const Z_STAGE: int = 0
 const Z_TOP_HUD: int = 20
 const Z_HEADLINE: int = 22
-const Z_BOTTOM_HUD: int = 25
-const Z_CARD_PREVIEW: int = 35
-const Z_VFX: int = 45
+const Z_VFX: int = 24
+const Z_BOTTOM_HUD: int = 30
+const Z_CARD_PREVIEW: int = 45
 const Z_TOOLTIP: int = 55
 const Z_PILE_VIEWER: int = 80
 const Z_LOG_OVERLAY: int = 85
@@ -72,18 +73,19 @@ var _arena_panel: PanelContainer = null
 var _stage: BattleStage = null
 var _hand: FannedHand = null
 
-# Minimal Iconic Slay-the-Spire Top Bar
+# Minimal Iconic Slay-the-Spire Top Bar (single authoritative HP bar lives in left player card)
 var _top_bar: PanelContainer = null
 var _core_name_lbl: Label = null
 var _hp_bar: ProgressBar = null
 var _hp_lbl: Label = null
 var _shield_chip: Control = null
 var _shield_num_lbl: Label = null
+var _top_ep_lbl: Label = null
 var _mod_strip: HBoxContainer = null
 var _meta_lbl: Label = null
 var _last_player_hp: int = -1
 
-# Top unit info bar (y 58..166): the single always-on HP / intent source for every unit
+# Top unit info bar (y 48..156): the single always-on HP / intent source for every unit
 var _ui_player_panel: PanelContainer = null
 var _ui_player_avatar: TextureRect = null
 var _ui_player_elem_icon: TextureRect = null
@@ -92,6 +94,7 @@ var _ui_player_hp_bar: ProgressBar = null
 var _ui_player_hp_lbl: Label = null
 var _ui_player_stats_lbl: Label = null
 var _ui_player_status_icons: HBoxContainer = null
+var _ui_player_status_flow: HFlowContainer = null
 var _ui_player_status_lbl: Label = null
 var _ui_enemy_panel: PanelContainer = null
 var _ui_enemy_rows: VBoxContainer = null
@@ -289,12 +292,12 @@ func _build_battle_layout() -> void:
 	_headline_lbl.add_theme_color_override("font_color", UiTheme.COL_TEXT)
 	_headline_pill.add_child(_headline_lbl)
 
-	# Row 1: Sleek 54px Slay-the-Spire Iconic Top Forge Bar
+	# Row 1: Sleek 44px Slay-the-Spire Iconic Top Forge Bar (redundant green HP bar merged into left player card!)
 	_top_bar = PanelContainer.new()
 	_top_bar.z_index = Z_TOP_HUD
 	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_top_bar.offset_bottom = 54.0
-	var top_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.09, 0.90), Color(0.60, 0.46, 0.28, 0.85), 0, 0, 12, 4)
+	_top_bar.offset_bottom = 44.0
+	var top_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.09, 0.90), Color(0.60, 0.46, 0.28, 0.85), 0, 0, 12, 3)
 	top_sb.border_width_bottom = 2
 	top_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.58)
 	top_sb.shadow_size = 8
@@ -344,71 +347,66 @@ func _build_battle_layout() -> void:
 func _build_player_strip() -> HBoxContainer:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
+	hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.size_flags_stretch_ratio = 1.32
+	hb.size_flags_stretch_ratio = 1.28
 
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.custom_minimum_size = Vector2(224.0, 0.0)
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 2)
-	hb.add_child(vb)
+	# Compact core title + survival goal / stage label (authoritative HP bar lives in left Player Info Card!)
+	var meta_box: PanelContainer = PanelContainer.new()
+	meta_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	meta_box.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.06, 0.09, 0.14, 0.88), Color(0.62, 0.48, 0.28, 0.72), 1, 6, 8, 3))
+	hb.add_child(meta_box)
 
 	var r1: HBoxContainer = HBoxContainer.new()
 	r1.add_theme_constant_override("separation", 6)
-	vb.add_child(r1)
+	meta_box.add_child(r1)
 	_core_name_lbl = _make_hud_lbl("熔炉", 12, UiTheme.COL_GOLD)
+	_core_name_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	r1.add_child(_core_name_lbl)
-	_meta_lbl = _make_hud_lbl("", 10, UiTheme.COL_MUTED)
-	_meta_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_meta_lbl = _make_hud_lbl("", 11, UiTheme.COL_TEXT)
+	_meta_lbl.custom_minimum_size = Vector2(96.0, 0.0)
 	_meta_lbl.clip_text = true
 	r1.add_child(_meta_lbl)
 
-	# Sleek Vitality HP Bar with commercial stat_hp icon, forged border & crisp numerals
-	var hp_row: HBoxContainer = HBoxContainer.new()
-	hp_row.add_theme_constant_override("separation", 4)
-	vb.add_child(hp_row)
-	var hp_icon: TextureRect = _make_icon_rect(16.0, "stat_hp")
-	hp_row.add_child(hp_icon)
-	var hp_wrap: Control = Control.new()
-	hp_wrap.custom_minimum_size = Vector2(204.0, 14.0)
-	hp_row.add_child(hp_wrap)
-	_hp_bar = ProgressBar.new()
-	_hp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hp_bar.show_percentage = false
-	_hp_bar.add_theme_stylebox_override("background", UiTheme.make_box(Color("#090C11"), Color("#634F35"), 1, 3, 0, 0))
-	_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#2EA075"), Color("#56CFA0"), 0, 3, 0, 0))
-	hp_wrap.add_child(_hp_bar)
-	_hp_lbl = _make_hud_lbl("6500 / 6500", 10, Color("#FFF8EB"))
-	_hp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hp_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hp_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hp_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
-	_hp_lbl.add_theme_constant_override("outline_size", 3)
-	hp_wrap.add_child(_hp_lbl)
+	# Compact EP badge with badged commercial stat_ep icon
+	var ep_pill: PanelContainer = PanelContainer.new()
+	ep_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ep_pill.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.06, 0.09, 0.15, 0.90), Color(0.90, 0.72, 0.34, 0.78), 1, 6, 6, 2))
+	hb.add_child(ep_pill)
+	var ep_hb: HBoxContainer = HBoxContainer.new()
+	ep_hb.add_theme_constant_override("separation", 4)
+	ep_pill.add_child(ep_hb)
+	ep_hb.add_child(_make_badged_icon(16.0, "stat_ep", UiTheme.COL_GOLD))
+	_top_ep_lbl = _make_hud_lbl("4/4", 11, Color("#FEF3C7"))
+	_top_ep_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
+	ep_hb.add_child(_top_ep_lbl)
 
 	# Heater Shield Crest badge (commercial mipmapped stat_shield.png!)
 	_shield_chip = Control.new()
-	_shield_chip.custom_minimum_size = Vector2(32.0, 34.0)
+	_shield_chip.custom_minimum_size = Vector2(30.0, 30.0)
 	_shield_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_shield_chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shield_chip.draw.connect(func() -> void:
 		var sc: Vector2 = _shield_chip.size * 0.5
+		_shield_chip.draw_circle(sc, 14.0, Color(0.05, 0.09, 0.15, 0.88))
+		_shield_chip.draw_arc(sc, 14.0, 0.0, TAU, 20, Color(0.45, 0.78, 1.0, 0.72), 1.2, true)
 		var sh_tex: Texture2D = ArtRegistry.get_icon_texture("stat_shield")
 		if sh_tex != null:
-			_shield_chip.draw_texture_rect(sh_tex, Rect2(sc - Vector2(14.0, 14.0), Vector2(28.0, 28.0)), false)
+			_shield_chip.draw_texture_rect(sh_tex, Rect2(sc - Vector2(12.0, 12.0), Vector2(24.0, 24.0)), false)
 		else:
 			var pts: PackedVector2Array = PackedVector2Array([
-				sc + Vector2(0.0, -13.0), sc + Vector2(11.0, -8.0), sc + Vector2(9.5, 4.0),
-				sc + Vector2(0.0, 13.5), sc + Vector2(-9.5, 4.0), sc + Vector2(-11.0, -8.0),
+				sc + Vector2(0.0, -11.0), sc + Vector2(9.5, -7.0), sc + Vector2(8.0, 3.5),
+				sc + Vector2(0.0, 11.5), sc + Vector2(-8.0, 3.5), sc + Vector2(-9.5, -7.0),
 			])
 			_shield_chip.draw_colored_polygon(pts, Color("#1D4E89"))
 	)
 	_shield_num_lbl = _make_hud_lbl("0", 9, Color("#FFFFFF"))
+	_shield_num_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	_shield_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_shield_num_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_shield_num_lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_shield_num_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
-	_shield_num_lbl.add_theme_constant_override("outline_size", 3)
+	_shield_num_lbl.add_theme_color_override("font_outline_color", Color("#030508"))
+	_shield_num_lbl.add_theme_constant_override("outline_size", 4)
 	_shield_chip.add_child(_shield_num_lbl)
 	hb.add_child(_shield_chip)
 
@@ -673,13 +671,23 @@ func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect
 
 	var vp_sz: Vector2 = get_viewport_rect().size
 	if beside:
-		# Unit detail panel sits beside the unit and flips to the LEFT for units on the right half;
-		# never extends into the bottom hand console.
+		# Smart commercial anchor: float unit detail card in the spacious upper blast-door backdrop
+		# (between Player Info Card & Enemy Info Card, below top bar, clear of the 6x3 grid & hand!)
 		var flip_left: bool = anchor_rect.get_center().x > vp_sz.x * 0.5
-		var bx: float = (anchor_rect.position.x - tw - 10.0) if flip_left else (anchor_rect.end.x + 10.0)
-		bx = clampf(bx, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
-		var safe_max_y: float = maxf(172.0, vp_sz.y - 244.0 - th)
-		var by: float = clampf(anchor_rect.position.y + 6.0, 172.0, safe_max_y)
+		var safe_left: float = (_ui_player_panel.offset_right + 12.0) if _ui_player_panel != null else 390.0
+		var safe_right: float = (vp_sz.x + _ui_enemy_panel.offset_left - 12.0) if _ui_enemy_panel != null else (vp_sz.x - 376.0)
+		var bx: float = 0.0
+		var by: float = 50.0
+		if safe_right - safe_left >= tw + 8.0:
+			# Anchor cleanly inside the upper blast-door zone, nudged slightly toward the hovered unit
+			var desired_x: float = (anchor_rect.position.x - tw - 12.0) if flip_left else (anchor_rect.end.x + 12.0)
+			bx = clampf(desired_x, safe_left, safe_right - tw)
+			by = clampf(50.0, 48.0, maxf(48.0, vp_sz.y - 246.0 - th))
+		else:
+			bx = (anchor_rect.position.x - tw - 10.0) if flip_left else (anchor_rect.end.x + 10.0)
+			bx = clampf(bx, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
+			var safe_max_y: float = maxf(162.0, vp_sz.y - 244.0 - th)
+			by = clampf(anchor_rect.position.y + 6.0, 162.0, safe_max_y)
 		_tooltip_panel.set_meta("flipped_left", flip_left)
 		_tooltip_panel.position = Vector2(bx, by)
 		return
@@ -733,7 +741,7 @@ func _build_setup_overlay() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	box.add_child(vb)
 
-	var title: Label = _make_hud_lbl("逆熵-候鸟 · 单战实验室", 22, UiTheme.COL_GOLD)
+	var title: Label = _make_hud_lbl("逆熵-候鸟 · 战术演练", 22, UiTheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 
@@ -1827,17 +1835,20 @@ func _refresh_top_hud() -> void:
 	else:
 		_meta_lbl.text = _meta_node_label
 
-	_hp_bar.max_value = float(maxi(1, st.player_max_hp))
-	_hp_bar.value = float(st.player_hp)
-	_hp_lbl.text = "%d / %d" % [st.player_hp, st.player_max_hp]
-	if _last_player_hp > 0 and st.player_hp < _last_player_hp and DisplayServer.get_name() != "headless":
-		_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#E5484D"), Color("#FCA5A5"), 0, 3, 0, 0))
+	if _hp_bar != null:
+		_hp_bar.max_value = float(maxi(1, st.player_max_hp))
+		_hp_bar.value = float(st.player_hp)
+		_hp_lbl.text = "%d / %d" % [st.player_hp, st.player_max_hp]
+	if _top_ep_lbl != null:
+		_top_ep_lbl.text = "%d/%d" % [st.ep, st.ep_max]
+	if _last_player_hp > 0 and st.player_hp < _last_player_hp and DisplayServer.get_name() != "headless" and _ui_player_hp_bar != null:
+		_ui_player_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#E5484D"), Color("#FCA5A5"), 0, 3, 0, 0))
 		var tw_hp: Tween = create_tween()
 		tw_hp.set_ignore_time_scale(true)
 		tw_hp.tween_interval(0.22)
 		tw_hp.tween_callback(func() -> void:
-			if is_instance_valid(_hp_bar):
-				_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#2EA075"), Color("#56CFA0"), 0, 3, 0, 0))
+			if is_instance_valid(_ui_player_hp_bar):
+				_ui_player_hp_bar.add_theme_stylebox_override("fill", UiTheme.make_box(Color("#2EA075"), Color("#56CFA0"), 0, 3, 0, 0))
 		)
 	_last_player_hp = st.player_hp
 	_shield_chip.visible = (st.player_shield > 0 or st.shield_blocked_until_turn_start)
@@ -1960,7 +1971,7 @@ func _update_aim_arrow(end_global: Vector2, hover_tile: int) -> void:
 		vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
 		return
 	var cdef: Dictionary = gd.get_card(ci.card_id)
-	var start_g: Vector2 = _hand.get_card_center_global(selected_card_id)
+	var start_g: Vector2 = _hand.get_card_top_center_global(selected_card_id)
 	var col: Color = UiTheme.element_color(engine.state.current_element)
 	var preview: String = str(cdef.get("name", ""))
 	if hover_tile >= 0:
@@ -2098,6 +2109,20 @@ func _make_icon_rect(side: float, icon_id: String = "") -> TextureRect:
 	return ir
 
 
+func _make_badged_icon(side: float, icon_id: String = "", rim_col: Color = Color(0.76, 0.62, 0.38, 0.72), tex_override: Texture2D = null) -> PanelContainer:
+	var box: PanelContainer = PanelContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb: StyleBoxFlat = UiTheme.make_box(Color(0.05, 0.08, 0.13, 0.92), rim_col, 1, 4, 2, 2)
+	box.add_theme_stylebox_override("panel", sb)
+	var ir: TextureRect = _make_icon_rect(side, icon_id)
+	if tex_override != null:
+		ir.texture = tex_override
+	box.add_child(ir)
+	box.set_meta("icon_rect", ir)
+	return box
+
+
 func _make_avatar_rect(side: float) -> TextureRect:
 	var avatar_rect: TextureRect = TextureRect.new()
 	avatar_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2117,22 +2142,23 @@ func _make_info_hp_bar(min_w: float, h: float, fill: Color) -> Array:
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bar.show_percentage = false
-	bar.add_theme_stylebox_override("background", UiTheme.make_box(Color("#090C11"), Color("#634F35"), 1, 3, 0, 0))
-	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill, fill.lightened(0.25), 0, 3, 0, 0))
+	bar.add_theme_stylebox_override("background", UiTheme.make_box(Color("#080B10"), Color("#6B5538"), 1, 3, 0, 0))
+	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill, fill.lightened(0.20), 0, 3, 0, 0))
 	bar_wrap.add_child(bar)
-	var lbl: Label = _make_hud_lbl("", 9, Color("#FFF8EB"))
+	var lbl: Label = _make_hud_lbl("", 10, Color("#FFFFFF"))
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
-	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.add_theme_color_override("font_outline_color", Color("#020305"))
+	lbl.add_theme_constant_override("outline_size", 4)
 	bar_wrap.add_child(lbl)
 	return [bar_wrap, bar, lbl]
 
 
 func _build_unit_info_bar() -> void:
-	# Left: player core panel
+	# Left: player core panel (authoritative HP / shield / wrapping status pills — zero right clipping!)
 	_ui_player_panel = PanelContainer.new()
 	_ui_player_panel.name = "UnitInfoPlayer"
 	_ui_player_panel.z_index = Z_TOP_HUD
@@ -2141,9 +2167,9 @@ func _build_unit_info_bar() -> void:
 	_ui_player_panel.anchor_left = 0.0
 	_ui_player_panel.anchor_right = 0.0
 	_ui_player_panel.offset_left = 10.0
-	_ui_player_panel.offset_right = 344.0
-	_ui_player_panel.offset_top = 58.0
-	_ui_player_panel.offset_bottom = 166.0
+	_ui_player_panel.offset_right = 382.0
+	_ui_player_panel.offset_top = 48.0
+	_ui_player_panel.offset_bottom = 160.0
 	_ui_player_panel.add_theme_stylebox_override("panel", _info_panel_style())
 	_battle_root.add_child(_ui_player_panel)
 
@@ -2151,7 +2177,7 @@ func _build_unit_info_bar() -> void:
 	phb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	phb.add_theme_constant_override("separation", 8)
 	_ui_player_panel.add_child(phb)
-	_ui_player_avatar = _make_avatar_rect(72.0)
+	_ui_player_avatar = _make_avatar_rect(64.0)
 	phb.add_child(_ui_player_avatar)
 
 	var pvb: VBoxContainer = VBoxContainer.new()
@@ -2162,16 +2188,18 @@ func _build_unit_info_bar() -> void:
 	phb.add_child(pvb)
 	var pname_hb: HBoxContainer = HBoxContainer.new()
 	pname_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pname_hb.add_theme_constant_override("separation", 4)
+	pname_hb.add_theme_constant_override("separation", 5)
 	pvb.add_child(pname_hb)
-	_ui_player_elem_icon = _make_icon_rect(18.0, "elem_kinetic")
-	pname_hb.add_child(_ui_player_elem_icon)
+	var elem_badge: PanelContainer = _make_badged_icon(16.0, "elem_kinetic", UiTheme.COL_GOLD)
+	_ui_player_elem_icon = elem_badge.get_meta("icon_rect") as TextureRect
+	pname_hb.add_child(elem_badge)
 	_ui_player_name = _make_hud_lbl("417", 13, UiTheme.COL_GOLD)
+	_ui_player_name.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	_ui_player_name.clip_text = true
 	_ui_player_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ui_player_name.custom_minimum_size = Vector2(60.0, 0.0)
 	pname_hb.add_child(_ui_player_name)
-	var hp_parts: Array = _make_info_hp_bar(120.0, 14.0, Color("#2EA075"))
+	var hp_parts: Array = _make_info_hp_bar(120.0, 15.0, Color("#248C66"))
 	pvb.add_child(hp_parts[0] as Control)
 	_ui_player_hp_bar = hp_parts[1] as ProgressBar
 	_ui_player_hp_lbl = hp_parts[2] as Label
@@ -2179,19 +2207,23 @@ func _build_unit_info_bar() -> void:
 	_ui_player_stats_lbl.clip_text = true
 	_ui_player_stats_lbl.custom_minimum_size = Vector2(60.0, 0.0)
 	pvb.add_child(_ui_player_stats_lbl)
-	var st_row: HBoxContainer = HBoxContainer.new()
-	st_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	st_row.add_theme_constant_override("separation", 4)
-	pvb.add_child(st_row)
+
+	# Auto-wrapping compact rounded status capsule flow (0 right-edge text clipping even with 5+ statuses!)
+	_ui_player_status_flow = HFlowContainer.new()
+	_ui_player_status_flow.name = "PlayerStatusFlow"
+	_ui_player_status_flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_player_status_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ui_player_status_flow.add_theme_constant_override("h_separation", 4)
+	_ui_player_status_flow.add_theme_constant_override("v_separation", 2)
+	pvb.add_child(_ui_player_status_flow)
+
+	# Kept synchronized (hidden) as canonical aggregated status readout for automated inspection
 	_ui_player_status_icons = HBoxContainer.new()
-	_ui_player_status_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ui_player_status_icons.add_theme_constant_override("separation", 2)
-	st_row.add_child(_ui_player_status_icons)
+	_ui_player_status_icons.visible = false
+	pvb.add_child(_ui_player_status_icons)
 	_ui_player_status_lbl = _make_hud_lbl("", 10, UiTheme.COL_MUTED)
-	_ui_player_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_ui_player_status_lbl.clip_text = true
-	_ui_player_status_lbl.custom_minimum_size = Vector2(40.0, 0.0)
-	st_row.add_child(_ui_player_status_lbl)
+	_ui_player_status_lbl.visible = false
+	pvb.add_child(_ui_player_status_lbl)
 
 	# Right: enemy roster (one row per enemy)
 	_ui_enemy_panel = PanelContainer.new()
@@ -2201,17 +2233,34 @@ func _build_unit_info_bar() -> void:
 	_ui_enemy_panel.clip_contents = true
 	_ui_enemy_panel.anchor_left = 1.0
 	_ui_enemy_panel.anchor_right = 1.0
-	_ui_enemy_panel.offset_left = -364.0
+	_ui_enemy_panel.offset_left = -376.0
 	_ui_enemy_panel.offset_right = -10.0
-	_ui_enemy_panel.offset_top = 58.0
-	_ui_enemy_panel.offset_bottom = 166.0
+	_ui_enemy_panel.offset_top = 48.0
+	_ui_enemy_panel.offset_bottom = 160.0
 	_ui_enemy_panel.add_theme_stylebox_override("panel", _info_panel_style())
 	_battle_root.add_child(_ui_enemy_panel)
 	_ui_enemy_rows = VBoxContainer.new()
 	_ui_enemy_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_enemy_rows.alignment = BoxContainer.ALIGNMENT_CENTER
-	_ui_enemy_rows.add_theme_constant_override("separation", 3)
+	_ui_enemy_rows.add_theme_constant_override("separation", 4)
 	_ui_enemy_panel.add_child(_ui_enemy_rows)
+
+
+func _make_status_capsule(txt: String, icon_id: String, accent: Color) -> PanelContainer:
+	var pill: PanelContainer = PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.06, 0.09, 0.14, 0.92), Color(accent.r, accent.g, accent.b, 0.78), 1, 5, 4, 1))
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 3)
+	pill.add_child(hb)
+	if icon_id != "":
+		var ir: TextureRect = _make_icon_rect(12.0, icon_id)
+		hb.add_child(ir)
+	var lbl: Label = _make_hud_lbl(txt, 9, accent.lerp(Color.WHITE, 0.42))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(lbl)
+	return pill
 
 
 func _refresh_unit_info_bar() -> void:
@@ -2236,34 +2285,37 @@ func _refresh_unit_info_bar() -> void:
 		st.tile_x(st.player_tile), pyy, row_n[pyy],
 	]
 	var parts: Array[String] = ["%s相" % UiTheme.element_cn(st.current_element)]
-	var icon_ids: Array[String] = []
-	if st.player_shield > 0:
-		icon_ids.append("stat_shield")
-	if st.player_dodge > 0:
-		icon_ids.append("stat_dodge")
+	var capsules: Array[Dictionary] = [
+		{ "txt": "%s相" % UiTheme.element_cn(st.current_element), "icon": "elem_" + st.current_element, "col": el_col },
+	]
 	if st.active_phase_bonus != "":
-		parts.append("相变:%s" % UiTheme.phase_bonus_cn(st.active_phase_bonus))
+		var pb_txt: String = "相变:%s" % UiTheme.phase_bonus_cn(st.active_phase_bonus)
+		parts.append(pb_txt)
+		capsules.append({ "txt": pb_txt, "icon": "elem_" + st.current_element, "col": UiTheme.COL_GOLD })
 	if st.element_lock_turns > 0:
-		parts.append("元素锁定%dT" % st.element_lock_turns)
+		var lk_txt: String = "元素锁定%dT" % st.element_lock_turns
+		parts.append(lk_txt)
+		capsules.append({ "txt": lk_txt, "icon": "stat_resist", "col": UiTheme.COL_MUTED })
 	if st.in_overdrive:
 		parts.append("失控狂暴")
-		icon_ids.append("stat_overload")
+		capsules.append({ "txt": "失控狂暴", "icon": "stat_overload", "col": UiTheme.COL_OVERDRIVE })
 	for sk: Variant in st.player_statuses.keys():
 		var sk_s: String = str(sk)
 		var sdict: Dictionary = st.player_statuses[sk] as Dictionary
-		parts.append(UiTheme.status_cn(sk_s, sdict))
+		var st_cn: String = UiTheme.status_cn(sk_s, sdict)
+		parts.append(st_cn)
 		var ic_id: String = UiTheme.status_icon_id(sk_s)
-		if ic_id != "" and not icon_ids.has(ic_id):
-			icon_ids.append(ic_id)
-	if _ui_player_status_icons != null:
-		for ch_ic: Node in _ui_player_status_icons.get_children():
-			_ui_player_status_icons.remove_child(ch_ic)
-			ch_ic.queue_free()
-		for ic_i: int in range(mini(icon_ids.size(), 5)):
-			_ui_player_status_icons.add_child(_make_icon_rect(15.0, icon_ids[ic_i]))
+		var scol: Color = UiTheme.COL_THERMAL if sk_s.contains("burn") or sk_s.contains("thermal") else (Color("#A78BFA") if sk_s == "emp_vuln" else UiTheme.COL_KINETIC)
+		capsules.append({ "txt": st_cn, "icon": ic_id, "col": scol })
+	if _ui_player_status_flow != null:
+		for ch_c: Node in _ui_player_status_flow.get_children():
+			_ui_player_status_flow.remove_child(ch_c)
+			ch_c.queue_free()
+		for cap: Dictionary in capsules:
+			_ui_player_status_flow.add_child(_make_status_capsule(str(cap["txt"]), str(cap["icon"]), cap["col"] as Color))
 	_ui_player_status_lbl.text = " · ".join(parts)
 
-	# Enemy rows (rebuilt each refresh; at most 3 fit the 108 px band)
+	# Enemy rows (rebuilt each refresh; at most 3 fit the 112 px band)
 	for ch: Node in _ui_enemy_rows.get_children():
 		_ui_enemy_rows.remove_child(ch)
 		ch.queue_free()
@@ -2281,22 +2333,23 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
-	row.custom_minimum_size = Vector2(0.0, 30.0)
-	var av: TextureRect = _make_avatar_rect(30.0)
+	row.custom_minimum_size = Vector2(0.0, 32.0)
+	var av: TextureRect = _make_avatar_rect(32.0)
 	av.texture = ArtRegistry.get_unit_avatar("enemy", eid)
 	row.add_child(av)
 
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vb.add_theme_constant_override("separation", 1)
+	vb.add_theme_constant_override("separation", 2)
 	row.add_child(vb)
 
 	var l1: HBoxContainer = HBoxContainer.new()
 	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l1.add_theme_constant_override("separation", 5)
+	l1.add_theme_constant_override("separation", 4)
 	vb.add_child(l1)
 	var name_lbl: Label = _make_hud_lbl(str(e.get("name", eid)), 11, Color("#F7E6D8"))
+	name_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	name_lbl.clip_text = true
 	name_lbl.custom_minimum_size = Vector2(64.0, 0.0)
 	l1.add_child(name_lbl)
@@ -2304,30 +2357,30 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 	var weak: String = str(e.get("weak", ""))
 	var resist: String = str(e.get("resist", ""))
 	if weak != "":
-		l1.add_child(_make_icon_rect(14.0, "stat_weak"))
+		l1.add_child(_make_badged_icon(14.0, "stat_weak", UiTheme.element_color(weak).lerp(Color.WHITE, 0.25)))
 		wr.append("弱%s" % UiTheme.element_cn(weak).left(1))
 	if resist != "":
-		l1.add_child(_make_icon_rect(14.0, "stat_resist"))
+		l1.add_child(_make_badged_icon(14.0, "stat_resist", Color("#94A3B8")))
 		wr.append("抗%s" % UiTheme.element_cn(resist).left(1))
-	var wr_lbl: Label = _make_hud_lbl(" ".join(wr), 10, UiTheme.element_color(weak) if weak != "" else UiTheme.COL_MUTED)
+	var wr_lbl: Label = _make_hud_lbl(" ".join(wr), 10, UiTheme.element_color(weak).lerp(Color.WHITE, 0.20) if weak != "" else UiTheme.COL_MUTED)
 	l1.add_child(wr_lbl)
 	var e_sts: Dictionary = e.get("statuses", {}) as Dictionary
 	if e_sts.has("burn"):
-		l1.add_child(_make_icon_rect(14.0, "stat_burn"))
+		l1.add_child(_make_badged_icon(14.0, "stat_burn", UiTheme.COL_THERMAL))
 	if e_sts.has("weaken"):
-		l1.add_child(_make_icon_rect(14.0, "stat_weak"))
+		l1.add_child(_make_badged_icon(14.0, "stat_weak", Color("#FCD34D")))
 	var intent_kind: String = _enemy_intent_kind(st, e)
-	var intent_icon: TextureRect = _make_icon_rect(16.0)
-	intent_icon.texture = ArtRegistry.get_intent_icon(intent_kind)
-	var intent_lbl: Label = _make_hud_lbl(_enemy_intent_text(st, e), 10, Color("#FCA5A5"))
+	var intent_rim: Color = Color("#FF6B63") if intent_kind == "attack" else (UiTheme.COL_GOLD if intent_kind == "pursuit" or intent_kind == "hazard" else UiTheme.COL_KINETIC)
+	var intent_badge: PanelContainer = _make_badged_icon(16.0, "", intent_rim, ArtRegistry.get_intent_icon(intent_kind))
+	var intent_lbl: Label = _make_hud_lbl(_enemy_intent_text(st, e), 10, Color("#FECACA"))
 	intent_lbl.clip_text = true
 	intent_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	intent_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	intent_lbl.custom_minimum_size = Vector2(40.0, 0.0)
 	l1.add_child(intent_lbl)
-	l1.add_child(intent_icon)
+	l1.add_child(intent_badge)
 
-	var hp_parts: Array = _make_info_hp_bar(100.0, 11.0, UiTheme.COL_DANGER)
+	var hp_parts: Array = _make_info_hp_bar(100.0, 14.0, Color("#B92D36"))
 	vb.add_child(hp_parts[0] as Control)
 	var bar: ProgressBar = hp_parts[1] as ProgressBar
 	var hp_lbl: Label = hp_parts[2] as Label

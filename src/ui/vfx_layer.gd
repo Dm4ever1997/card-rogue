@@ -1,7 +1,10 @@
 class_name VfxLayer
 extends Control
 
-const Z_LAYER: int = 45
+const Z_LAYER: int = 24
+const NUMBER_STAGGER_WINDOW_S: float = 0.35
+const NUMBER_STAGGER_RADIUS: float = 72.0
+const NUMBER_STAGGER_STEP_Y: float = 28.0
 
 var _rings: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
@@ -25,6 +28,8 @@ var _hurt_heavy: bool = false
 var _hurt_reduce_flash: bool = false
 var _vignette_tex: GradientTexture2D = null
 var _soft_glow_tex: GradientTexture2D = null
+var _vbeam_tex: GradientTexture2D = null
+var _recent_numbers: Array[Dictionary] = []
 
 var _intro_active: bool = false
 var _intro_t: float = 0.0
@@ -85,6 +90,24 @@ func _init() -> void:
 	_soft_glow_tex.fill_to = Vector2(0.5, 0.0)
 	_soft_glow_tex.gradient = g_soft
 
+	var g_vbeam: Gradient = Gradient.new()
+	g_vbeam.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	g_vbeam.offsets = PackedFloat32Array([0.0, 0.22, 0.50, 0.78, 1.0])
+	g_vbeam.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 0.0),
+		Color(1.0, 1.0, 1.0, 0.85),
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.85),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_vbeam_tex = GradientTexture2D.new()
+	_vbeam_tex.width = 16
+	_vbeam_tex.height = 128
+	_vbeam_tex.fill = GradientTexture2D.FILL_LINEAR
+	_vbeam_tex.fill_from = Vector2(0.5, 0.0)
+	_vbeam_tex.fill_to = Vector2(0.5, 1.0)
+	_vbeam_tex.gradient = g_vbeam
+
 
 func is_intro_active() -> bool:
 	return _intro_active
@@ -117,6 +140,7 @@ func clear_transient() -> void:
 	_hex_ripples.clear()
 	_cross_slashes.clear()
 	_vortex_debris.clear()
+	_recent_numbers.clear()
 	_hurt_alpha = 0.0
 	_intro_active = false
 	_aim_active = false
@@ -489,8 +513,31 @@ func spawn_beam(from_global: Vector2, to_global: Vector2, color: Color, duration
 	queue_redraw()
 
 
+func allocate_number_stagger_offset(local_pos: Vector2, now_s: float = -1.0) -> Vector2:
+	var t_now: float = now_s if now_s >= 0.0 else (float(Time.get_ticks_msec()) / 1000.0)
+	var kept: Array[Dictionary] = []
+	var used_slots: Dictionary[int, bool] = {}
+	for entry: Dictionary in _recent_numbers:
+		if t_now - float(entry["time_s"]) <= NUMBER_STAGGER_WINDOW_S:
+			kept.append(entry)
+			var epos: Vector2 = entry["pos"] as Vector2
+			if epos.distance_to(local_pos) <= NUMBER_STAGGER_RADIUS:
+				used_slots[int(entry["slot"])] = true
+	_recent_numbers = kept
+	var slot: int = 0
+	while used_slots.has(slot):
+		slot += 1
+	_recent_numbers.append({ "pos": local_pos, "time_s": t_now, "slot": slot })
+	var x_alt: float = 0.0 if slot == 0 else (14.0 if (slot % 2 == 1) else -14.0)
+	return Vector2(x_alt, -float(slot) * NUMBER_STAGGER_STEP_Y)
+
+
 func spawn_number(global_pos: Vector2, text: String, color: Color, scale_mult: float = 1.0) -> void:
-	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+	if not is_inside_tree():
+		return
+	var local_anchor: Vector2 = global_pos - global_position
+	var stagger: Vector2 = allocate_number_stagger_offset(local_anchor)
+	if DisplayServer.get_name() == "headless":
 		return
 	var lbl: Label = Label.new()
 	lbl.text = text
@@ -502,12 +549,12 @@ func spawn_number(global_pos: Vector2, text: String, color: Color, scale_mult: f
 	lbl.add_theme_color_override("font_outline_color", Color("#05060A"))
 	lbl.add_theme_constant_override("outline_size", 8)
 	lbl.size = Vector2(240.0, 44.0)
-	var jitter_x: float = _rng.randf_range(-20.0, 20.0)
-	var base_p: Vector2 = (global_pos - global_position) + Vector2(-120.0 + jitter_x, -38.0)
+	var jitter_x: float = _rng.randf_range(-10.0, 10.0) if stagger.y < -1.0 else _rng.randf_range(-18.0, 18.0)
+	var base_p: Vector2 = local_anchor + stagger + Vector2(-120.0 + jitter_x, -38.0)
 	lbl.position = base_p
 	lbl.pivot_offset_ratio = Vector2(0.5, 0.5)
 	lbl.scale = Vector2(0.35, 0.35)
-	lbl.rotation_degrees = _rng.randf_range(-9.0, 9.0)
+	lbl.rotation_degrees = _rng.randf_range(-6.0, 6.0)
 	add_child(lbl)
 
 	var drift_x: float = _rng.randf_range(-24.0, 24.0)
@@ -756,9 +803,17 @@ func _draw() -> void:
 			draw_arc(pos, rr * 0.72, frac * 9.0, frac * 9.0 + PI * 1.3, 24, Color(1.45, 1.05, 2.0, 0.86 * alpha), 2.8, true)
 		else:
 			var snap_t: float = (frac - 0.58) / 0.42
-			var bar_h: float = mr * (1.5 + snap_t * 0.4)
+			var bar_h: float = mr * (1.55 + snap_t * 0.45)
 			var bar_w: float = maxf(2.0, (24.0 if bool(imp["heavy"]) else 16.0) * (1.0 - snap_t))
-			draw_rect(Rect2(pos.x - bar_w * 0.5, pos.y - bar_h * 0.6, bar_w, bar_h * 1.2), Color(1.55, 0.88, 2.0, alpha * 0.88))
+			var beam_r: Rect2 = Rect2(pos.x - bar_w * 0.5, pos.y - bar_h * 0.65, bar_w, bar_h * 1.30)
+			if _vbeam_tex != null:
+				var outer_r: Rect2 = Rect2(pos.x - bar_w * 1.35, beam_r.position.y - 12.0, bar_w * 2.70, beam_r.size.y + 24.0)
+				draw_texture_rect(_vbeam_tex, outer_r, false, Color(0.88, 0.45, 1.85, alpha * 0.42))
+				draw_texture_rect(_vbeam_tex, beam_r, false, Color(1.55, 0.88, 2.0, alpha * 0.88))
+				var core_r: Rect2 = Rect2(pos.x - bar_w * 0.22, beam_r.position.y + 10.0, maxf(1.5, bar_w * 0.44), maxf(8.0, beam_r.size.y - 20.0))
+				draw_texture_rect(_vbeam_tex, core_r, false, Color(2.0, 1.92, 2.0, alpha * 0.92))
+			else:
+				draw_rect(beam_r, Color(1.55, 0.88, 2.0, alpha * 0.88))
 			draw_arc(pos, mr * (0.38 + snap_t * 0.90), 0.0, TAU, 36, Color(1.15, 0.55, 1.95, alpha * 0.82), 3.6 * (1.0 - snap_t), true)
 
 	for vd: Dictionary in _vortex_debris:

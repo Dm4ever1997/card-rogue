@@ -7,6 +7,8 @@ signal world_map_requested
 
 var minimap: PrologueMinimapWidget = null
 
+var _tl_panel: PanelContainer = null
+var _tr_panel: PanelContainer = null
 var _area_lbl: Label = null
 var _obj_lbl: Label = null
 var _shards_lbl: Label = null
@@ -47,6 +49,7 @@ func _ready() -> void:
 func _build_hud() -> void:
 	# Top-left: Area name + current objective tracker
 	var tl_panel: PanelContainer = PanelContainer.new()
+	_tl_panel = tl_panel
 	tl_panel.anchor_left = 0.0
 	tl_panel.anchor_top = 0.0
 	tl_panel.offset_left = 18.0
@@ -119,6 +122,7 @@ func _build_hud() -> void:
 
 	# Top-right: Resource bar using the 4 P1 icons (light_shard, oxygen_tank, fuel_rod, bio_sample) + Clues
 	var tr_panel: PanelContainer = PanelContainer.new()
+	_tr_panel = tr_panel
 	tr_panel.anchor_left = 1.0
 	tr_panel.anchor_right = 1.0
 	tr_panel.anchor_top = 0.0
@@ -325,6 +329,14 @@ func set_explore_controls_visible(vis: bool) -> void:
 		minimap.visible = vis
 	if not vis and _interact_pill != null:
 		_interact_pill.visible = false
+
+
+func set_dialogue_focus(active: bool) -> void:
+	var target_a: float = 0.45 if active else 1.0
+	if _tl_panel != null:
+		_tl_panel.modulate.a = target_a
+	if _tr_panel != null:
+		_tr_panel.modulate.a = target_a
 
 
 func set_interact_prompt(prompt_text: String) -> void:

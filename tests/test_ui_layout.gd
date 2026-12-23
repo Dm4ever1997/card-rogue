@@ -181,7 +181,7 @@ func _run_all() -> void:
 	assert_eq(bs.engine.state.turn, 2, "turn advanced to 2")
 	assert_eq(bs.ui_mode, "normal", "returned to normal mode on turn 2")
 
-	# Global Z-Index hierarchy assertions
+	# Global Z-Index hierarchy assertions (Modals > Hover Detail > Card Preview > Hand > VFX > Top HUD > Stage)
 	assert_eq(bs.z_index, 0, "BattleScreen root z_index == 0")
 	assert_eq(bs._arena_panel.z_index, 0, "arena_panel z_index == 0")
 	assert_eq(bs._stage._bg_rect.z_index, BattleStage.Z_BG, "stage bg z_index == 0")
@@ -193,18 +193,64 @@ func _run_all() -> void:
 	assert_eq(bs._top_bar.z_index, BattleScreen.Z_TOP_HUD, "top_bar z_index == 20")
 	assert_eq(bs._ui_player_panel.z_index, BattleScreen.Z_TOP_HUD, "unit info player panel z_index == 20")
 	assert_eq(bs._ui_enemy_panel.z_index, BattleScreen.Z_TOP_HUD, "unit info enemy panel z_index == 20")
-	assert_eq(bs._bottom_dock.z_index, BattleScreen.Z_BOTTOM_HUD, "bottom dock z_index == 25")
-	assert_eq(bs._card_preview.z_index, BattleScreen.Z_CARD_PREVIEW, "card preview z_index == 35")
+	assert_eq(bs.vfx.z_index, BattleScreen.Z_VFX, "VfxLayer z_index == 24")
+	assert_eq(bs._bottom_dock.z_index, BattleScreen.Z_BOTTOM_HUD, "bottom dock z_index == 30")
+	assert_true(bs.vfx.z_index < bs._bottom_dock.z_index, "VfxLayer strictly below FannedHand bottom dock")
+	assert_eq(bs._card_preview.z_index, BattleScreen.Z_CARD_PREVIEW, "card preview z_index == 45")
 	for cv_z: CardView in bs._hand.get_card_views():
-		assert_true(bs._bottom_dock.z_index + cv_z.z_index <= BattleScreen.Z_CARD_PREVIEW, "hand card effective z <= 35")
-	assert_eq(bs.vfx.z_index, BattleScreen.Z_VFX, "VfxLayer z_index == 45")
+		assert_true(bs._bottom_dock.z_index + cv_z.z_index < BattleScreen.Z_CARD_PREVIEW, "hand card effective z < card preview (45)")
 	assert_eq(bs._tooltip_panel.z_index, BattleScreen.Z_TOOLTIP, "tooltip panel z_index == 55")
 	assert_eq(bs._pile_viewer.z_index, BattleScreen.Z_PILE_VIEWER, "pile viewer z_index == 80")
 	assert_eq(bs._log_overlay.z_index, BattleScreen.Z_LOG_OVERLAY, "log overlay z_index == 85")
 	assert_eq(bs._settings_overlay.z_index, BattleScreen.Z_SETTINGS_OVERLAY, "settings overlay z_index == 90")
 	assert_eq(bs._setup_overlay.z_index, BattleScreen.Z_SETUP_OVERLAY, "setup overlay z_index == 95")
 	assert_eq(bs._result_overlay.z_index, BattleScreen.Z_RESULT_OVERLAY, "result overlay z_index == 100")
-	assert_true(bs._result_overlay.z_index > bs._tooltip_panel.z_index and bs._result_overlay.z_index > bs.vfx.z_index and bs._result_overlay.z_index > bs._bottom_dock.z_index, "result overlay sits above tooltip, vfx, hand and stage")
+	assert_true(
+		bs._result_overlay.z_index > bs._tooltip_panel.z_index
+		and bs._tooltip_panel.z_index > bs._card_preview.z_index
+		and bs._card_preview.z_index > bs._bottom_dock.z_index
+		and bs._bottom_dock.z_index > bs.vfx.z_index
+		and bs.vfx.z_index > bs._arena_panel.z_index,
+		"strict monotonic Z-index: modals > tooltip > preview > hand > vfx > stage"
+	)
+
+	# Same-frame multi-shield floating number stagger test (P1-2)
+	bs.vfx.clear_transient()
+	var anchor_p: Vector2 = Vector2(320.0, 360.0)
+	var off0: Vector2 = bs.vfx.allocate_number_stagger_offset(anchor_p, 10.0)
+	var off1: Vector2 = bs.vfx.allocate_number_stagger_offset(anchor_p, 10.05)
+	var off2: Vector2 = bs.vfx.allocate_number_stagger_offset(anchor_p, 10.10)
+	assert_eq(off0.y, 0.0, "first floating number at base Y")
+	assert_true(absf(off1.y - off0.y) >= 28.0, "second same-frame popup staggered >= 28px")
+	assert_true(absf(off2.y - off1.y) >= 28.0, "third same-frame popup staggered >= 28px")
+	var off_after: Vector2 = bs.vfx.allocate_number_stagger_offset(anchor_p, 10.50)
+	assert_eq(off_after.y, 0.0, "popup after 0.35s window resets to base Y")
+
+	# Selected card aiming arrow origin matches selected card top-center (P1-6)
+	var cvs_aim: Array[CardView] = bs._hand.get_card_views()
+	if cvs_aim.size() >= 3:
+		var mid_cv: CardView = cvs_aim[2]
+		var top_c: Vector2 = bs._hand.get_card_top_center_global(mid_cv.instance_id)
+		var expected_x: float = bs._hand.global_position.x + mid_cv.position.x + FannedHand.CARD_W * 0.5
+		assert_true(absf(top_c.x - expected_x) <= 2.0, "aim arrow start X matches selected card center (got %.1f vs %.1f)" % [top_c.x, expected_x])
+
+	# Player card multi-status wrapping capsules have zero right-edge clipping (P1-1)
+	bs.engine.state.player_statuses["burn_mult_turn"] = { "value": 50, "turns": 2 }
+	bs.engine.state.player_statuses["next_thermal_extra_turn"] = { "value": 1, "turns": 2 }
+	bs.engine.state.player_statuses["emp_vuln"] = { "value": 20, "turns": 1 }
+	bs.engine.state.player_statuses["anchor_self"] = { "value": 1, "turns": 2 }
+	bs.refresh_all(false)
+	await process_frame
+	await process_frame
+	var panel_rect: Rect2 = bs._ui_player_panel.get_global_rect()
+	var clipped_caps: int = 0
+	for cap_node: Node in bs._ui_player_status_flow.get_children():
+		if cap_node is Control:
+			var cr: Rect2 = (cap_node as Control).get_global_rect()
+			if cr.end.x > panel_rect.end.x + 1.0 or cr.end.y > panel_rect.end.y + 1.0:
+				clipped_caps += 1
+	assert_eq(clipped_caps, 0, "all player status capsules stay strictly inside player info card with 0 right/bottom clip")
+	assert_eq(bs._hp_bar, null, "redundant top-bar green HP bar removed in favor of left player card")
 
 	# Sequential enemy_turn playback state test (locks input, accelerates on click/skip, finishes cleanly)
 	bs.force_enemy_turn_playback_for_test = true

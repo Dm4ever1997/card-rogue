@@ -221,10 +221,11 @@ func _show_current_node() -> void:
 	)
 
 	# Portrait + Avatar display (417 on left, everyone else on right)
+	# When a large half-body portrait is shown, hide the duplicate bottom-left square avatar (only show avatar for radio / portrait-less speakers!)
 	if pid != "":
 		var ptex: Texture2D = PrologueTheme.load_portrait(pid)
 		var atex: Texture2D = PrologueTheme.load_avatar(pid)
-		_avatar_frame.visible = (atex != null)
+		_avatar_frame.visible = (ptex == null and atex != null)
 		_avatar_rect.texture = atex
 		if pid == "417":
 			_left_pid = pid

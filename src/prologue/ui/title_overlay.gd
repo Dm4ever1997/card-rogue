@@ -170,8 +170,10 @@ func _build_ui() -> void:
 
 	var sub_pill: PanelContainer = PanelContainer.new()
 	sub_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sub_pill.add_theme_stylebox_override("panel", PrologueTheme.make_pill(Color(0.08, 0.13, 0.22, 0.90), PrologueTheme.COL_GOLD, 16, 5))
+	var sub_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.06, 0.10, 0.18, 0.94), PrologueTheme.COL_GOLD, 2, 6, 18, 6)
+	sub_pill.add_theme_stylebox_override("panel", sub_sb)
 	left_vb.add_child(sub_pill)
+	_attach_brass_frame_overlay(sub_pill, true)
 
 	var sub_lbl: Label = Label.new()
 	sub_lbl.text = "序章 · 断光"
@@ -187,8 +189,12 @@ func _build_ui() -> void:
 	var menu_panel: PanelContainer = PanelContainer.new()
 	menu_panel.custom_minimum_size = Vector2(360.0, 0.0)
 	menu_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	menu_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.047, 0.075, 0.125, 0.92), PrologueTheme.COL_GOLD, 1, 10, 20, 16))
+	var menu_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.042, 0.068, 0.115, 0.94), PrologueTheme.COL_GOLD, 2, 8, 22, 18)
+	menu_sb.border_width_top = 2
+	menu_sb.border_width_bottom = 3
+	menu_panel.add_theme_stylebox_override("panel", menu_sb)
 	left_vb.add_child(menu_panel)
+	_attach_brass_frame_overlay(menu_panel, false)
 
 	var btn_vb: VBoxContainer = VBoxContainer.new()
 	btn_vb.add_theme_constant_override("separation", 10)
@@ -208,7 +214,7 @@ func _build_ui() -> void:
 	btn_vb.add_child(_continue_btn)
 
 	var battle_btn: Button = Button.new()
-	battle_btn.text = "自由 2D 战斗演示"
+	battle_btn.text = "战术演练"
 	battle_btn.custom_minimum_size = Vector2(310.0, 40.0)
 	battle_btn.pressed.connect(func() -> void: free_battle_pressed.emit())
 	btn_vb.add_child(battle_btn)
@@ -244,6 +250,56 @@ func _build_ui() -> void:
 	p417.modulate = Color(0.95, 0.96, 1.0, 0.94)
 	p417.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(p417)
+
+
+func _attach_brass_frame_overlay(target: PanelContainer, compact: bool) -> void:
+	var deco: Control = Control.new()
+	deco.name = "BrassIndustrialFrame"
+	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	deco.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	deco.z_index = 2
+	deco.draw.connect(func() -> void:
+		var sz: Vector2 = deco.size
+		if sz.x < 24.0 or sz.y < 16.0:
+			return
+		var w: float = sz.x
+		var h: float = sz.y
+		# Inner dark-steel recessed bevel highlight
+		var bevel_m: float = 4.0 if compact else 6.0
+		var inner_r: Rect2 = Rect2(bevel_m, bevel_m, w - bevel_m * 2.0, h - bevel_m * 2.0)
+		deco.draw_rect(inner_r, Color(0.24, 0.34, 0.48, 0.34), false, 1.0)
+		deco.draw_line(inner_r.position, Vector2(inner_r.end.x, inner_r.position.y), Color(0.95, 0.80, 0.46, 0.36), 1.0)
+		deco.draw_line(Vector2(inner_r.position.x, inner_r.end.y), inner_r.end, Color(0.02, 0.03, 0.05, 0.72), 1.4)
+
+		# Forged antique-brass L-shaped corner brackets + tiny rivets
+		var arm: float = 10.0 if compact else 18.0
+		var thick: float = 2.4 if compact else 3.2
+		var col_hi: Color = Color("#F5D78A")
+		var col_mid: Color = Color("#B88940")
+		var pad: float = 1.5
+		# Top-left
+		deco.draw_line(Vector2(pad, pad + arm), Vector2(pad, pad), col_hi, thick)
+		deco.draw_line(Vector2(pad, pad), Vector2(pad + arm, pad), col_hi, thick)
+		# Top-right
+		deco.draw_line(Vector2(w - pad - arm, pad), Vector2(w - pad, pad), col_hi, thick)
+		deco.draw_line(Vector2(w - pad, pad), Vector2(w - pad, pad + arm), col_hi, thick)
+		# Bottom-left
+		deco.draw_line(Vector2(pad, h - pad - arm), Vector2(pad, h - pad), col_mid, thick)
+		deco.draw_line(Vector2(pad, h - pad), Vector2(pad + arm, h - pad), col_mid, thick)
+		# Bottom-right
+		deco.draw_line(Vector2(w - pad - arm, h - pad), Vector2(w - pad, h - pad), col_mid, thick)
+		deco.draw_line(Vector2(w - pad, h - pad - arm), Vector2(w - pad, h - pad), col_mid, thick)
+
+		var r_off: float = 6.5 if compact else 10.5
+		var r_rad: float = 1.6 if compact else 2.1
+		for rv: Vector2 in [
+			Vector2(r_off, r_off), Vector2(w - r_off, r_off),
+			Vector2(r_off, h - r_off), Vector2(w - r_off, h - r_off),
+		]:
+			deco.draw_circle(rv, r_rad + 0.8, Color(0.05, 0.06, 0.09, 0.85))
+			deco.draw_circle(rv, r_rad, col_hi)
+	)
+	target.add_child(deco)
 
 
 func get_emblem_texture() -> Texture2D:

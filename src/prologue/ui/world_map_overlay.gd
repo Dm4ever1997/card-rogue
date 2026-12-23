@@ -45,6 +45,7 @@ var _t: float = 0.0
 var _map_canvas: Control = null
 var _cur_obj_lbl: Label = null
 var _inspect_title_lbl: Label = null
+var _inspect_scroll: ScrollContainer = null
 var _inspect_body_lbl: Label = null
 var _summary_lbl: Label = null
 var _close_btn: Button = null
@@ -175,16 +176,18 @@ func _build_ui() -> void:
 	_inspect_title_lbl.add_theme_color_override("font_color", PrologueTheme.COL_CYAN)
 	ins_vb.add_child(_inspect_title_lbl)
 
-	var ins_scroll: ScrollContainer = ScrollContainer.new()
-	ins_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ins_vb.add_child(ins_scroll)
+	_inspect_scroll = ScrollContainer.new()
+	_inspect_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_inspect_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_inspect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	ins_vb.add_child(_inspect_scroll)
 
 	_inspect_body_lbl = Label.new()
 	_inspect_body_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inspect_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_inspect_body_lbl.add_theme_font_size_override("font_size", 13)
+	_inspect_body_lbl.add_theme_font_size_override("font_size", 12)
 	_inspect_body_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
-	ins_scroll.add_child(_inspect_body_lbl)
+	_inspect_scroll.add_child(_inspect_body_lbl)
 
 	# Card 3: Prologue Overview Checklist & Legend (inspired by 00-overview.png sidebar)
 	var sum_panel: PanelContainer = PanelContainer.new()
@@ -370,6 +373,19 @@ func _refresh_inspector() -> void:
 		lines.append("\n物理出入口：\n  " + "\n  ".join(exits_lines))
 
 	_inspect_body_lbl.text = "\n".join(lines)
+	_sync_inspector_scrollbar.call_deferred()
+
+
+func _sync_inspector_scrollbar() -> void:
+	if _inspect_scroll == null or _inspect_body_lbl == null:
+		return
+	var vbar: VScrollBar = _inspect_scroll.get_v_scroll_bar()
+	var content_h: float = _inspect_body_lbl.get_combined_minimum_size().y
+	var view_h: float = _inspect_scroll.size.y
+	var overflows: bool = (view_h > 4.0 and content_h > view_h + 2.0)
+	_inspect_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if overflows else ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	if vbar != null:
+		vbar.visible = overflows
 
 
 func _area_status_label(aid: String) -> String:
