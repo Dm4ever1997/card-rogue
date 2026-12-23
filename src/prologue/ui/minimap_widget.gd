@@ -72,6 +72,7 @@ func _build_ui() -> void:
 	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_canvas.tooltip_text = "点击或按 M 打开夜城全地图总览"
 	_canvas.draw.connect(_draw_minimap)
 	_canvas.gui_input.connect(_on_canvas_gui_input)
@@ -167,11 +168,11 @@ func _map_pt(world_pt: Vector2, rect: Rect2) -> Vector2:
 	return Vector2(rect.position.x + nx * rect.size.x, rect.position.y + ny * rect.size.y)
 
 
-func _draw_icon_or_fallback(slot_key: String, pos: Vector2, sz: float) -> bool:
+func _draw_icon_or_fallback(slot_key: String, pos: Vector2, sz: float, mod: Color = Color.WHITE) -> bool:
 	var tex: Texture2D = PrologueTheme.load_map_icon(slot_key)
 	if tex == null:
 		return false
-	_canvas.draw_texture_rect(tex, Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false)
+	_canvas.draw_texture_rect(tex, Rect2(pos - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false, mod)
 	return true
 
 
@@ -202,14 +203,17 @@ func _draw_minimap() -> void:
 		var y: float = r.position.y + r.size.y * float(gy) / 4.0
 		_canvas.draw_line(Vector2(r.position.x, y), Vector2(r.end.x, y), grid_col, 1.0)
 
-	# 4. POIs (clues, puzzles, shop, optional battles, events)
+	# 4. POIs (clues, puzzles, shop, optional battles, K-7 shuttle, events)
 	for poi: Dictionary in _pois:
 		var kind: String = str(poi.get("kind", "npc"))
 		if kind == "npc" or kind == "main":
 			continue
 		var p: Vector2 = _map_pt(poi["pos"] as Vector2, r)
-		if kind == "battle_optional":
-			if not _draw_icon_or_fallback("battle_optional", p, 11.0):
+		if kind == "k7":
+			if not _draw_icon_or_fallback("k7", p, 22.0):
+				_canvas.draw_circle(p, 4.5, PrologueTheme.COL_GOLD_BRIGHT)
+		elif kind == "battle_optional":
+			if not _draw_icon_or_fallback("battle_optional", p, 18.0):
 				var tri: PackedVector2Array = PackedVector2Array([
 					p + Vector2(0.0, -4.5),
 					p + Vector2(4.2, 3.5),
@@ -217,48 +221,36 @@ func _draw_minimap() -> void:
 				])
 				_canvas.draw_colored_polygon(tri, PrologueTheme.COL_RED)
 		elif kind == "shop":
-			if not _draw_icon_or_fallback("shop", p, 10.0):
+			if not _draw_icon_or_fallback("shop", p, 18.0):
 				_canvas.draw_rect(Rect2(p - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), PrologueTheme.COL_GOLD_BRIGHT)
 		elif kind == "puzzle":
-			if not _draw_icon_or_fallback("puzzle", p, 10.0):
+			if not _draw_icon_or_fallback("puzzle", p, 18.0):
 				_canvas.draw_circle(p, 3.6, PrologueTheme.COL_CYAN)
 				_canvas.draw_arc(p, 5.2, 0.0, TAU, 14, Color(0.22, 0.74, 0.97, 0.55), 1.0)
 		elif kind == "clue":
-			if not _draw_icon_or_fallback("clue", p, 9.0):
+			if not _draw_icon_or_fallback("clue", p, 16.0):
 				_canvas.draw_circle(p, 3.0, PrologueTheme.COL_CYAN)
 		elif kind == "event":
-			_canvas.draw_circle(p, 3.0, PrologueTheme.COL_AMBER)
+			_canvas.draw_circle(p, 3.2, PrologueTheme.COL_AMBER)
 
-	# 5. Physical Portals (green = open, slate gray = locked) + direction ticks
+	# 5. Physical Portals (map_elevator for vertical lifts, map_door for horizontal doors)
 	for pt_d: Dictionary in _portals:
 		var pp: Vector2 = _map_pt(pt_d["pos"] as Vector2, r)
 		var unlocked: bool = bool(pt_d.get("unlocked", false))
-		var pcol: Color = PrologueTheme.COL_GREEN if unlocked else Color("#64748B")
-		var slot: String = "portal_open" if unlocked else "portal_locked"
-		if not _draw_icon_or_fallback(slot, pp, 12.0):
-			var dstr: String = str(pt_d.get("direction", "right"))
-			var dv: Vector2 = Vector2.RIGHT
-			if dstr == "left":
-				dv = Vector2.LEFT
-			elif dstr == "up":
-				dv = Vector2.UP
-			elif dstr == "down":
-				dv = Vector2.DOWN
-			var perp: Vector2 = Vector2(-dv.y, dv.x)
-			var arrow: PackedVector2Array = PackedVector2Array([
-				pp + dv * 5.2,
-				pp - dv * 3.8 + perp * 4.4,
-				pp - dv * 3.8 - perp * 4.4,
-			])
-			_canvas.draw_colored_polygon(arrow, pcol)
-			_canvas.draw_polyline(PackedVector2Array([arrow[0], arrow[1], arrow[2], arrow[0]]), Color("#FFFDF5", 0.85 if unlocked else 0.45), 1.0, true)
+		var dstr: String = str(pt_d.get("direction", "right"))
+		var is_elev: bool = (dstr == "up" or dstr == "down" or str(pt_d.get("label", "")).contains("梯") or str(pt_d.get("label", "")).contains("升降"))
+		var slot: String = "elevator" if is_elev else ("portal_open" if unlocked else "portal_locked")
+		var pmod: Color = Color(1.05, 1.15, 1.05, 1.0) if unlocked else Color(0.55, 0.60, 0.70, 0.78)
+		if not _draw_icon_or_fallback(slot, pp, 20.0, pmod):
+			var pcol: Color = PrologueTheme.COL_GREEN if unlocked else Color("#64748B")
+			_canvas.draw_circle(pp, 4.5, pcol)
 
-	# 6. Active Main Objective (pulsing golden diamond)
+	# 6. Active Main Objective (pulsing golden beacon with map_quest icon)
 	if _objective_pos.x >= 0.0 and _objective_pos.y >= 0.0:
 		var op: Vector2 = _map_pt(_objective_pos, r)
 		var pulse: float = 0.65 + 0.35 * sin(_t * 4.5)
-		_canvas.draw_arc(op, 6.5 + 3.0 * pulse, 0.0, TAU, 18, Color(0.94, 0.79, 0.46, 0.72 * pulse), 1.3)
-		if not _draw_icon_or_fallback("objective", op, 12.0):
+		_canvas.draw_arc(op, 8.5 + 3.0 * pulse, 0.0, TAU, 18, Color(0.94, 0.79, 0.46, 0.72 * pulse), 1.4)
+		if not _draw_icon_or_fallback("objective", op, 20.0):
 			var dia: PackedVector2Array = PackedVector2Array([
 				op + Vector2(0.0, -5.0),
 				op + Vector2(4.2, 0.0),
@@ -266,29 +258,13 @@ func _draw_minimap() -> void:
 				op + Vector2(-4.2, 0.0),
 			])
 			_canvas.draw_colored_polygon(dia, PrologueTheme.COL_GOLD_BRIGHT)
-			_canvas.draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), Color("#FFFFFF"), 1.0, true)
 
-	# 7. Player Live Marker (pulsing red-gold chevron/beacon)
+	# 7. Player Live Marker (pulsing red-gold beacon with map_player icon)
 	var plp: Vector2 = _map_pt(_player_pos, r)
 	var p_pulse: float = 0.72 + 0.28 * sin(_t * 5.2)
-	_canvas.draw_circle(plp, 7.2 * p_pulse, Color(0.96, 0.36, 0.32, 0.28))
-	if not _draw_icon_or_fallback("player", plp, 12.0):
-		var fv: Vector2 = Vector2.RIGHT
-		if _player_facing == "left":
-			fv = Vector2.LEFT
-		elif _player_facing == "up":
-			fv = Vector2.UP
-		elif _player_facing == "down":
-			fv = Vector2.DOWN
-		var fperp: Vector2 = Vector2(-fv.y, fv.x)
-		var tri_p: PackedVector2Array = PackedVector2Array([
-			plp + fv * 6.0,
-			plp - fv * 4.2 + fperp * 4.6,
-			plp - fv * 2.0,
-			plp - fv * 4.2 - fperp * 4.6,
-		])
-		_canvas.draw_colored_polygon(tri_p, Color("#FF6B5B"))
-		_canvas.draw_polyline(PackedVector2Array([tri_p[0], tri_p[1], tri_p[2], tri_p[3], tri_p[0]]), Color("#FFF7D6"), 1.3, true)
+	_canvas.draw_circle(plp, 9.5 * p_pulse, Color(0.96, 0.36, 0.32, 0.26))
+	if not _draw_icon_or_fallback("player", plp, 22.0):
+		_canvas.draw_circle(plp, 4.5, Color("#FF6B5B"))
 
 	# 8. Crisp frame border
 	_canvas.draw_rect(r, PrologueTheme.COL_GOLD_DIM, false, 1.2)

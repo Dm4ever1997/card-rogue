@@ -17,6 +17,7 @@ var _deck_lbl: Label = null
 var _return_btn: Button = null
 
 var _master_slider: HSlider = null
+var _bgm_slider: HSlider = null
 var _sfx_slider: HSlider = null
 var _amb_slider: HSlider = null
 var _mute_chk: CheckButton = null
@@ -138,6 +139,10 @@ func _build_ui() -> void:
 		if _audio != null:
 			_audio.set_master_volume(v)
 	)
+	_bgm_slider = _add_slider_row(set_vb, "背景音乐", 0.80, func(v: float) -> void:
+		if _audio != null:
+			_audio.set_bgm_volume(v)
+	)
 	_sfx_slider = _add_slider_row(set_vb, "交互音效", 0.85, func(v: float) -> void:
 		if _audio != null:
 			_audio.set_sfx_volume(v)
@@ -223,6 +228,8 @@ func bind_audio(audio: PrologueAudio) -> void:
 	_audio = audio
 	if _audio != null and _master_slider != null:
 		_master_slider.set_value_no_signal(_audio.master_volume)
+		if _bgm_slider != null:
+			_bgm_slider.set_value_no_signal(_audio.bgm_volume)
 		_sfx_slider.set_value_no_signal(_audio.sfx_volume)
 		_amb_slider.set_value_no_signal(_audio.ambience_volume)
 		_mute_chk.set_pressed_no_signal(_audio.muted)

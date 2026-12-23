@@ -3,24 +3,56 @@ extends Node
 
 const MIX_RATE: int = 44100
 const POOL_SIZE: int = 8
+const BUS_PROLOGUE_BGM: StringName = &"PrologueBgm"
 const BUS_PROLOGUE_AMB: StringName = &"PrologueAmb"
 const BUS_PROLOGUE_SFX: StringName = &"PrologueSfx"
 
+const BGM_PATHS: Dictionary = {
+	"main_bgm": "res://assets/audio/bgm/main_bgm.ogg",
+	"planet_ambient": "res://assets/audio/bgm/planet_ambient.ogg",
+	"intro_bgm": "res://assets/audio/bgm/intro_bgm.wav",
+}
+
+const AREA_AMBIENT_DB: Dictionary = {
+	"title": -14.0,
+	"ending": -12.0,
+	"p1_pipe": -11.0,
+	"p2_homes": -12.5,
+	"p3_bridge": -10.5,
+	"p4_market": -13.0,
+	"p5_dock": -11.5,
+	"p6_launch": -10.0,
+}
+
+const BGM_EXPLORE_DB: float = -4.0
+const BGM_BATTLE_DB: float = -2.5 # +1.5 dB intensity lift during combat
+const BGM_INTRO_DB: float = 3.0 # Gentle original WAV (+3 dB loudness match)
+const AMB_DUCKED_DB: float = -28.0
+
 var muted: bool = false
 var master_volume: float = 0.85
+var bgm_volume: float = 0.80
 var sfx_volume: float = 0.85
 var ambience_volume: float = 0.60
 var current_area_id: String = ""
+var current_bgm_track: String = ""
+var active_bgm_mode: String = "title" # title | explore | battle | ending
 var battle_ducked: bool = false
 
+var _bgm_streams: Dictionary[String, AudioStream] = {}
 var _amb_beds: Dictionary[String, AudioStreamWAV] = {}
 var _sfx_streams: Dictionary[String, AudioStreamWAV] = {}
 var _footstep_takes: Array[AudioStreamWAV] = []
 var _last_step_idx: int = -1
 var _players: Array[AudioStreamPlayer] = []
+var _bgm_a: AudioStreamPlayer = null
+var _bgm_b: AudioStreamPlayer = null
+var _bgm_active_is_a: bool = true
+var _planet_amb_player: AudioStreamPlayer = null
 var _amb_a: AudioStreamPlayer = null
 var _amb_b: AudioStreamPlayer = null
 var _amb_active_is_a: bool = true
+var _bgm_xfade_tw: Tween = null
 var _xfade_tw: Tween = null
 var _duck_tw: Tween = null
 var _noise_state: int = 20261224
@@ -31,6 +63,7 @@ func _ready() -> void:
 	_rng.seed = 3981224
 	_ensure_buses()
 	_build_players()
+	_load_original_bgm_tracks()
 	_generate_all_streams()
 	_apply_bus_volumes()
 
@@ -41,7 +74,7 @@ func _ensure_buses() -> void:
 		var lim: AudioEffectLimiter = AudioEffectLimiter.new()
 		lim.ceiling_db = -1.0
 		AudioServer.add_bus_effect(master_idx, lim)
-	for bname: StringName in [BUS_PROLOGUE_AMB, BUS_PROLOGUE_SFX]:
+	for bname: StringName in [BUS_PROLOGUE_BGM, BUS_PROLOGUE_AMB, BUS_PROLOGUE_SFX]:
 		if AudioServer.get_bus_index(bname) == -1:
 			AudioServer.add_bus()
 			var idx: int = AudioServer.bus_count - 1
@@ -56,6 +89,19 @@ func _build_players() -> void:
 		p.bus = BUS_PROLOGUE_SFX
 		add_child(p)
 		_players.append(p)
+
+	_bgm_a = AudioStreamPlayer.new()
+	_bgm_a.bus = BUS_PROLOGUE_BGM
+	add_child(_bgm_a)
+
+	_bgm_b = AudioStreamPlayer.new()
+	_bgm_b.bus = BUS_PROLOGUE_BGM
+	add_child(_bgm_b)
+
+	_planet_amb_player = AudioStreamPlayer.new()
+	_planet_amb_player.bus = BUS_PROLOGUE_AMB
+	add_child(_planet_amb_player)
+
 	_amb_a = AudioStreamPlayer.new()
 	_amb_a.bus = BUS_PROLOGUE_AMB
 	add_child(_amb_a)
@@ -64,8 +110,73 @@ func _build_players() -> void:
 	add_child(_amb_b)
 
 
+func _load_original_bgm_tracks() -> void:
+	_bgm_streams.clear()
+	for key_var: Variant in BGM_PATHS.keys():
+		var key: String = str(key_var)
+		var path: String = str(BGM_PATHS[key_var])
+		var stream: AudioStream = null
+		if ResourceLoader.exists(path):
+			stream = ResourceLoader.load(path) as AudioStream
+		if stream == null and FileAccess.file_exists(path):
+			var abs_p: String = ProjectSettings.globalize_path(path)
+			if path.ends_with(".ogg"):
+				stream = AudioStreamOggVorbis.load_from_file(abs_p)
+			elif path.ends_with(".wav"):
+				stream = AudioStreamWAV.load_from_file(abs_p)
+		if stream != null:
+			# Double-insurance loop enablement for seamless looping
+			if stream is AudioStreamOggVorbis:
+				(stream as AudioStreamOggVorbis).loop = true
+			elif stream is AudioStreamWAV:
+				var wav: AudioStreamWAV = stream as AudioStreamWAV
+				wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+				wav.loop_begin = 0
+				var sample_cnt: int = int(floor(wav.get_length() * float(maxi(1, wav.mix_rate))))
+				if sample_cnt > 0:
+					wav.loop_end = sample_cnt
+			_bgm_streams[key] = stream
+
+
+func get_bgm_track_info() -> Dictionary:
+	var tracks: Dictionary = {}
+	for key_var: Variant in BGM_PATHS.keys():
+		var key: String = str(key_var)
+		var path: String = str(BGM_PATHS[key_var])
+		var st: AudioStream = _bgm_streams.get(key, null) as AudioStream
+		var is_loop: bool = false
+		if st is AudioStreamOggVorbis:
+			is_loop = (st as AudioStreamOggVorbis).loop
+		elif st is AudioStreamWAV:
+			is_loop = ((st as AudioStreamWAV).loop_mode != AudioStreamWAV.LOOP_DISABLED)
+		tracks[key] = {
+			"loaded": st != null,
+			"path": path,
+			"class": st.get_class() if st != null else "",
+			"length_sec": st.get_length() if st != null else 0.0,
+			"loop": is_loop,
+		}
+	return {
+		"tracks": tracks,
+		"active_mode": active_bgm_mode,
+		"current_track": current_bgm_track,
+		"current_area": current_area_id,
+		"battle_ducked": battle_ducked,
+		"buses": {
+			"bgm": AudioServer.get_bus_index(BUS_PROLOGUE_BGM) >= 0,
+			"ambient": AudioServer.get_bus_index(BUS_PROLOGUE_AMB) >= 0,
+			"sfx": AudioServer.get_bus_index(BUS_PROLOGUE_SFX) >= 0,
+		},
+	}
+
+
 func set_master_volume(slider01: float) -> void:
 	master_volume = clampf(slider01, 0.0, 1.0)
+	_apply_bus_volumes()
+
+
+func set_bgm_volume(slider01: float) -> void:
+	bgm_volume = clampf(slider01, 0.0, 1.0)
 	_apply_bus_volumes()
 
 
@@ -86,8 +197,9 @@ func set_muted(is_muted: bool) -> void:
 
 func _apply_bus_volumes() -> void:
 	_set_bus_gain(&"Master", master_volume)
+	_set_bus_gain(BUS_PROLOGUE_BGM, bgm_volume)
 	_set_bus_gain(BUS_PROLOGUE_SFX, sfx_volume)
-	_set_bus_gain(BUS_PROLOGUE_AMB, 0.0 if battle_ducked else ambience_volume)
+	_set_bus_gain(BUS_PROLOGUE_AMB, ambience_volume * (0.22 if battle_ducked else 1.0))
 
 
 func _set_bus_gain(bus_name: StringName, slider01: float) -> void:
@@ -100,10 +212,89 @@ func _set_bus_gain(bus_name: StringName, slider01: float) -> void:
 		AudioServer.set_bus_volume_db(idx, linear_to_db(g))
 
 
-func set_area_ambience(area_id: String, fade_sec: float = 0.65) -> void:
-	if area_id == current_area_id:
+func _switch_bgm_track(track_key: String, target_db: float, fade_sec: float = 1.0) -> void:
+	var st: AudioStream = _bgm_streams.get(track_key, null) as AudioStream
+	if st == null:
+		return
+	var same_track: bool = (current_bgm_track == track_key)
+	current_bgm_track = track_key
+	if DisplayServer.get_name() == "headless" or _bgm_a == null or _bgm_b == null:
+		return
+	var cur_p: AudioStreamPlayer = _bgm_a if _bgm_active_is_a else _bgm_b
+	if same_track and cur_p.playing:
+		# Smoothly adjust gain without restarting playback (continuous exploration <-> combat)
+		if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+			_bgm_xfade_tw.kill()
+		if is_inside_tree():
+			_bgm_xfade_tw = create_tween()
+			_bgm_xfade_tw.set_ignore_time_scale(true)
+			_bgm_xfade_tw.tween_property(cur_p, "volume_db", target_db, clampf(fade_sec, 0.4, 1.2))
+		else:
+			cur_p.volume_db = target_db
+		return
+
+	var incoming: AudioStreamPlayer = _bgm_b if _bgm_active_is_a else _bgm_a
+	var outgoing: AudioStreamPlayer = _bgm_a if _bgm_active_is_a else _bgm_b
+	_bgm_active_is_a = not _bgm_active_is_a
+	incoming.stream = st
+	incoming.volume_db = -46.0
+	incoming.play()
+	if _bgm_xfade_tw != null and _bgm_xfade_tw.is_valid():
+		_bgm_xfade_tw.kill()
+	if not is_inside_tree():
+		incoming.volume_db = target_db
+		outgoing.stop()
+		return
+	_bgm_xfade_tw = create_tween()
+	_bgm_xfade_tw.set_ignore_time_scale(true)
+	_bgm_xfade_tw.set_parallel(true)
+	_bgm_xfade_tw.tween_property(incoming, "volume_db", target_db, clampf(fade_sec, 0.8, 1.2))
+	_bgm_xfade_tw.tween_property(outgoing, "volume_db", -52.0, clampf(fade_sec, 0.8, 1.2))
+	_bgm_xfade_tw.chain().tween_callback(outgoing.stop)
+
+
+func _ensure_planet_ambient(target_db: float, fade_sec: float = 0.9) -> void:
+	if DisplayServer.get_name() == "headless" or _planet_amb_player == null:
+		return
+	var st: AudioStream = _bgm_streams.get("planet_ambient", null) as AudioStream
+	if st == null:
+		return
+	if _planet_amb_player.stream != st:
+		_planet_amb_player.stream = st
+	if not _planet_amb_player.playing:
+		_planet_amb_player.volume_db = -42.0
+		_planet_amb_player.play()
+	if is_inside_tree():
+		var tw: Tween = create_tween()
+		tw.set_ignore_time_scale(true)
+		tw.tween_property(_planet_amb_player, "volume_db", target_db, clampf(fade_sec, 0.4, 1.2))
+	else:
+		_planet_amb_player.volume_db = target_db
+
+
+func set_ending_music(fade_sec: float = 1.1) -> void:
+	set_area_ambience("ending", fade_sec)
+
+
+func set_area_ambience(area_id: String, fade_sec: float = 1.0) -> void:
+	if area_id == current_area_id and not battle_ducked:
 		return
 	current_area_id = area_id
+	var amb_db: float = float(AREA_AMBIENT_DB.get(area_id, -12.0))
+	if area_id == "title":
+		active_bgm_mode = "title"
+		_switch_bgm_track("intro_bgm", BGM_INTRO_DB, fade_sec)
+		_ensure_planet_ambient(-14.0, fade_sec)
+	elif area_id == "ending":
+		active_bgm_mode = "ending"
+		_switch_bgm_track("intro_bgm", BGM_INTRO_DB, fade_sec)
+		_ensure_planet_ambient(-12.0, fade_sec)
+	else:
+		active_bgm_mode = "explore"
+		_switch_bgm_track("main_bgm", BGM_EXPLORE_DB, fade_sec)
+		_ensure_planet_ambient(amb_db, fade_sec)
+
+	# Keep subtle low-level per-zone procedural texture blended underneath planet_ambient
 	if DisplayServer.get_name() == "headless" or _amb_a == null or _amb_b == null:
 		return
 	if not _amb_beds.has(area_id):
@@ -117,30 +308,42 @@ func set_area_ambience(area_id: String, fade_sec: float = 0.65) -> void:
 	if _xfade_tw != null and _xfade_tw.is_valid():
 		_xfade_tw.kill()
 	if not is_inside_tree():
-		incoming.volume_db = -14.0
+		incoming.volume_db = -24.0
 		outgoing.stop()
 		return
 	_xfade_tw = create_tween()
 	_xfade_tw.set_ignore_time_scale(true)
 	_xfade_tw.set_parallel(true)
-	_xfade_tw.tween_property(incoming, "volume_db", -14.0, fade_sec)
+	_xfade_tw.tween_property(incoming, "volume_db", -24.0, fade_sec)
 	_xfade_tw.tween_property(outgoing, "volume_db", -52.0, fade_sec)
 	_xfade_tw.chain().tween_callback(outgoing.stop)
 
 
 func set_battle_ducked(active: bool) -> void:
 	battle_ducked = active
+	if active:
+		active_bgm_mode = "battle"
+		# Keep original main_bgm continuous & slightly lifted (+1.5 dB) during combat
+		_switch_bgm_track("main_bgm", BGM_BATTLE_DB, 0.85)
+		_ensure_planet_ambient(AMB_DUCKED_DB, 0.8)
+	else:
+		if current_area_id == "title":
+			active_bgm_mode = "title"
+			_switch_bgm_track("intro_bgm", BGM_INTRO_DB, 0.95)
+			_ensure_planet_ambient(-14.0, 0.95)
+		elif current_area_id == "ending":
+			active_bgm_mode = "ending"
+			_switch_bgm_track("intro_bgm", BGM_INTRO_DB, 0.95)
+			_ensure_planet_ambient(-12.0, 0.95)
+		else:
+			active_bgm_mode = "explore"
+			_switch_bgm_track("main_bgm", BGM_EXPLORE_DB, 0.95)
+			_ensure_planet_ambient(float(AREA_AMBIENT_DB.get(current_area_id, -12.0)), 0.95)
 	if DisplayServer.get_name() == "headless":
-		return
-	var idx: int = AudioServer.get_bus_index(BUS_PROLOGUE_AMB)
-	if idx < 0:
 		return
 	if _duck_tw != null and _duck_tw.is_valid():
 		_duck_tw.kill()
-	if active:
-		AudioServer.set_bus_mute(idx, true)
-	else:
-		_apply_bus_volumes()
+	_apply_bus_volumes()
 
 
 func get_area_bed_ids() -> Array[String]:
@@ -216,14 +419,14 @@ func _pack_wav_stereo(left: PackedFloat32Array, right: PackedFloat32Array, loop:
 
 
 func _generate_all_streams() -> void:
-	# 6 distinct zone ambient beds + title bed (2.8s seamless stereo loops)
-	_amb_beds["title"] = _make_bed_title(2.8, 0.20)
-	_amb_beds["p1_pipe"] = _make_bed_pipe(2.8, 0.22)
-	_amb_beds["p2_homes"] = _make_bed_homes(2.8, 0.20)
-	_amb_beds["p3_bridge"] = _make_bed_bridge(2.8, 0.23)
-	_amb_beds["p4_market"] = _make_bed_market(2.8, 0.21)
-	_amb_beds["p5_dock"] = _make_bed_dock(2.8, 0.22)
-	_amb_beds["p6_launch"] = _make_bed_launch(2.8, 0.24)
+	# 6 distinct zone subtle texture beds + title bed (blended quietly under original planet_ambient.ogg)
+	_amb_beds["title"] = _make_bed_title(2.8, 0.16)
+	_amb_beds["p1_pipe"] = _make_bed_pipe(2.8, 0.18)
+	_amb_beds["p2_homes"] = _make_bed_homes(2.8, 0.16)
+	_amb_beds["p3_bridge"] = _make_bed_bridge(2.8, 0.18)
+	_amb_beds["p4_market"] = _make_bed_market(2.8, 0.16)
+	_amb_beds["p5_dock"] = _make_bed_dock(2.8, 0.18)
+	_amb_beds["p6_launch"] = _make_bed_launch(2.8, 0.18)
 
 	# 3 varied metal-grate footsteps
 	_footstep_takes = []
@@ -502,7 +705,6 @@ func _make_takeoff_swell(dur: float, amp: float) -> AudioStreamWAV:
 
 
 func _exit_tree() -> void:
-	if _xfade_tw != null and _xfade_tw.is_valid():
-		_xfade_tw.kill()
-	if _duck_tw != null and _duck_tw.is_valid():
-		_duck_tw.kill()
+	for tw: Tween in [_bgm_xfade_tw, _xfade_tw, _duck_tw]:
+		if tw != null and tw.is_valid():
+			tw.kill()

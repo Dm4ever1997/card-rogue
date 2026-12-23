@@ -124,6 +124,7 @@ func _build_ui() -> void:
 	_map_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_map_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_map_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_map_canvas.draw.connect(_draw_world_map)
 	_map_canvas.gui_input.connect(_on_map_gui_input)
 	map_panel.add_child(_map_canvas)
@@ -207,12 +208,37 @@ func _build_ui() -> void:
 	_summary_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
 	sum_vb.add_child(_summary_lbl)
 
-	var leg_lbl: Label = Label.new()
-	leg_lbl.text = "● 红金光环：当前角色位置     ◆ 脉冲金菱：当前主线目标\n● 青色圆点：线索/解谜/改造   ▲ 红色三角：可选战斗(O01/O02)\n■ 金色方块：商店/7号回收     ─ 金实线：已互通 / ┄ 灰虚线：未解锁"
-	leg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	leg_lbl.add_theme_font_size_override("font_size", 11)
-	leg_lbl.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
-	sum_vb.add_child(leg_lbl)
+	var leg_grid: GridContainer = GridContainer.new()
+	leg_grid.columns = 2
+	leg_grid.add_theme_constant_override("h_separation", 8)
+	leg_grid.add_theme_constant_override("v_separation", 4)
+	sum_vb.add_child(leg_grid)
+	var legend_items: Array[Dictionary] = [
+		{ "icon": "player", "text": "当前角色位置" },
+		{ "icon": "quest", "text": "当前主线目标" },
+		{ "icon": "clue", "text": "线索 / 解谜" },
+		{ "icon": "battle", "text": "可选战斗" },
+		{ "icon": "shop", "text": "商店 / 7号回收" },
+		{ "icon": "door", "text": "平层互通门洞" },
+		{ "icon": "elevator", "text": "跨层升降梯" },
+		{ "icon": "k7", "text": "K-7 维护艇" },
+	]
+	for li: Dictionary in legend_items:
+		var lhb: HBoxContainer = HBoxContainer.new()
+		lhb.add_theme_constant_override("separation", 5)
+		var licon: TextureRect = TextureRect.new()
+		licon.custom_minimum_size = Vector2(18.0, 18.0)
+		licon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		licon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		licon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		licon.texture = PrologueTheme.load_map_icon(str(li["icon"]))
+		lhb.add_child(licon)
+		var ltxt: Label = Label.new()
+		ltxt.text = str(li["text"])
+		ltxt.add_theme_font_size_override("font_size", 11)
+		ltxt.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
+		lhb.add_child(ltxt)
+		leg_grid.add_child(lhb)
 
 
 func open_map(p_state: PrologueStateManager, p_data: PrologueData, objective_text: String, objective_world_pos: Vector2 = Vector2(-1.0, -1.0)) -> void:
@@ -413,6 +439,14 @@ func _on_map_gui_input(ev: InputEvent) -> void:
 					break
 
 
+func _draw_map_icon(slot_key: String, center: Vector2, sz: float, mod: Color = Color.WHITE) -> bool:
+	var tex: Texture2D = PrologueTheme.load_map_icon(slot_key)
+	if tex == null:
+		return false
+	_map_canvas.draw_texture_rect(tex, Rect2(center - Vector2(sz * 0.5, sz * 0.5), Vector2(sz, sz)), false, mod)
+	return true
+
+
 func _draw_dashed_line(p0: Vector2, p1: Vector2, col: Color, width: float = 2.0, dash_len: float = 7.0, gap_len: float = 5.0) -> void:
 	var diff: Vector2 = p1 - p0
 	var total: float = diff.length()
@@ -501,32 +535,27 @@ func _draw_world_map() -> void:
 		if kind == "horiz":
 			var p0: Vector2 = Vector2(r_from.end.x, r_from.get_center().y)
 			var p1: Vector2 = Vector2(r_to.position.x, r_to.get_center().y)
+			var mid: Vector2 = (p0 + p1) * 0.5
 			if open:
 				_map_canvas.draw_line(p0, p1, Color(lcol.r, lcol.g, lcol.b, 0.35), 6.0)
 				_map_canvas.draw_line(p0, p1, lcol, 2.4)
-				# Bidirectional mini arrows
-				var mid: Vector2 = (p0 + p1) * 0.5
-				_map_canvas.draw_colored_polygon(PackedVector2Array([mid + Vector2(6, 0), mid + Vector2(1, -4), mid + Vector2(1, 4)]), lcol)
-				_map_canvas.draw_colored_polygon(PackedVector2Array([mid + Vector2(-6, 0), mid + Vector2(-1, -4), mid + Vector2(-1, 4)]), lcol)
 			else:
 				_draw_dashed_line(p0, p1, lcol, 2.0, 5.0, 4.0)
+			_draw_map_icon("door", mid, 20.0, Color.WHITE if open else Color(0.55, 0.60, 0.70, 0.75))
 		else:
 			# Vertical shaft connecting lower floor (from) up to upper floor (to)
 			var sx: float = clampf(r_from.get_center().x, r_to.position.x + 28.0, r_to.end.x - 28.0)
 			var p_bot: Vector2 = Vector2(sx, r_from.position.y)
 			var p_top: Vector2 = Vector2(sx, r_to.end.y)
+			var mid_v: Vector2 = (p_bot + p_top) * 0.5
 			if open:
 				_map_canvas.draw_line(p_bot, p_top, Color(lcol.r, lcol.g, lcol.b, 0.32), 7.0)
 				_map_canvas.draw_line(p_bot, p_top, lcol, 2.6)
-				# Up & down arrows showing bidirectional elevator shaft
-				_map_canvas.draw_colored_polygon(PackedVector2Array([p_top + Vector2(0, 2), p_top + Vector2(-5, 9), p_top + Vector2(5, 9)]), lcol)
-				if _state.can_transition(ta, fa):
-					_map_canvas.draw_colored_polygon(PackedVector2Array([p_bot + Vector2(0, -2), p_bot + Vector2(-5, -9), p_bot + Vector2(5, -9)]), lcol)
 			else:
 				_draw_dashed_line(p_bot, p_top, lcol, 2.0, 5.0, 4.0)
+			_draw_map_icon("elevator", mid_v, 22.0, Color.WHITE if open else Color(0.55, 0.60, 0.70, 0.75))
 			var shaft_lbl: String = str(lk["label"]) if open else ("🔒 " + str(lk["lock"]))
-			var mid_v: Vector2 = (p_bot + p_top) * 0.5
-			_map_canvas.draw_string(font_reg, Vector2(sx + 10.0, mid_v.y + 4.0), shaft_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, PrologueTheme.COL_GOLD if open else Color("#94A3B8"))
+			_map_canvas.draw_string(font_reg, Vector2(sx + 15.0, mid_v.y + 4.0), shaft_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, PrologueTheme.COL_GOLD if open else Color("#94A3B8"))
 
 	# Draw each area card with mini schematic, POIs, objective & live player pin
 	for aid: String in _card_rects.keys():
@@ -586,42 +615,52 @@ func _draw_area_card(aid: String, rect: Rect2, font_reg: Font, font_bld: Font) -
 		if htype == "optional_battle":
 			var bid: String = str(hs.get("battle_id", ""))
 			if not _state.is_battle_won(bid):
-				var tri: PackedVector2Array = PackedVector2Array([pt + Vector2(0, -5), pt + Vector2(4.5, 4), pt + Vector2(-4.5, 4)])
-				_map_canvas.draw_colored_polygon(tri, PrologueTheme.COL_RED)
+				if not _draw_map_icon("battle", pt, 20.0):
+					var tri: PackedVector2Array = PackedVector2Array([pt + Vector2(0, -5), pt + Vector2(4.5, 4), pt + Vector2(-4.5, 4)])
+					_map_canvas.draw_colored_polygon(tri, PrologueTheme.COL_RED)
 		elif htype == "shop":
-			_map_canvas.draw_rect(Rect2(pt - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), PrologueTheme.COL_GOLD_BRIGHT)
+			if not _draw_map_icon("shop", pt, 20.0):
+				_map_canvas.draw_rect(Rect2(pt - Vector2(3.5, 3.5), Vector2(7.0, 7.0)), PrologueTheme.COL_GOLD_BRIGHT)
 		elif htype == "clue_object":
 			var cid: String = str(hs.get("clue_id", ""))
 			if not _state.has_clue(cid):
-				_map_canvas.draw_circle(pt, 3.2, PrologueTheme.COL_CYAN)
+				if not _draw_map_icon("clue", pt, 18.0):
+					_map_canvas.draw_circle(pt, 3.2, PrologueTheme.COL_CYAN)
 		elif htype == "puzzle":
 			var pid: String = str(hs.get("puzzle_id", ""))
 			if not bool(_state.puzzles_solved.get(pid, false)):
-				_map_canvas.draw_circle(pt, 3.6, PrologueTheme.COL_CYAN)
-				_map_canvas.draw_arc(pt, 5.8, 0.0, TAU, 14, PrologueTheme.COL_CYAN, 1.1)
+				if not _draw_map_icon("puzzle", pt, 18.0):
+					_map_canvas.draw_circle(pt, 3.6, PrologueTheme.COL_CYAN)
+					_map_canvas.draw_arc(pt, 5.8, 0.0, TAU, 14, PrologueTheme.COL_CYAN, 1.1)
 		elif htype == "event_anchor":
 			var anid: String = str(hs.get("anchor_id", ""))
 			if not _state.is_event_resolved(anid):
 				_map_canvas.draw_circle(pt, 3.0, PrologueTheme.COL_AMBER)
 
-	# Current Area: Plot Pulsing Main Objective Diamond AND Live Player Position + "你在这里" pill!
+	# K-7 shuttle icon on P5 dock & P6 launch pad
+	if aid == "p5_dock" or aid == "p6_launch":
+		var k7_norm: Vector2 = Vector2(0.84, 0.56) if aid == "p5_dock" else Vector2(0.82, 0.44)
+		var k7_pt: Vector2 = Vector2(map_r.position.x + k7_norm.x * map_r.size.x, map_r.position.y + k7_norm.y * map_r.size.y)
+		_draw_map_icon("k7", k7_pt, 24.0)
+
+	# Current Area: Plot Pulsing Main Objective (map_quest) AND Live Player (map_player) + "你在这里" pill!
 	if is_current:
 		var pulse: float = 0.65 + 0.35 * sin(_t * 4.5)
 		if _objective_world_pos.x >= 0.0 and _objective_world_pos.y >= 0.0:
 			var onx: float = clampf(_objective_world_pos.x / 1920.0, 0.06, 0.94)
 			var ony: float = clampf(_objective_world_pos.y / 1080.0, 0.10, 0.90)
 			var opt: Vector2 = Vector2(map_r.position.x + onx * map_r.size.x, map_r.position.y + ony * map_r.size.y)
-			_map_canvas.draw_arc(opt, 7.5 + 3.5 * pulse, 0.0, TAU, 18, Color(0.94, 0.79, 0.46, 0.80 * pulse), 1.5)
-			var dia: PackedVector2Array = PackedVector2Array([opt + Vector2(0, -5.5), opt + Vector2(4.6, 0), opt + Vector2(0, 5.5), opt + Vector2(-4.6, 0)])
-			_map_canvas.draw_colored_polygon(dia, PrologueTheme.COL_GOLD_BRIGHT)
-			_map_canvas.draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), Color("#FFFFFF"), 1.0, true)
+			_map_canvas.draw_arc(opt, 10.0 + 3.5 * pulse, 0.0, TAU, 18, Color(0.94, 0.79, 0.46, 0.80 * pulse), 1.5)
+			if not _draw_map_icon("quest", opt, 22.0):
+				var dia: PackedVector2Array = PackedVector2Array([opt + Vector2(0, -5.5), opt + Vector2(4.6, 0), opt + Vector2(0, 5.5), opt + Vector2(-4.6, 0)])
+				_map_canvas.draw_colored_polygon(dia, PrologueTheme.COL_GOLD_BRIGHT)
 
 		var pnorm: Vector2 = get_player_marker_normalized()
 		var ppt: Vector2 = Vector2(map_r.position.x + clampf(pnorm.x, 0.06, 0.94) * map_r.size.x, map_r.position.y + clampf(pnorm.y, 0.12, 0.88) * map_r.size.y)
-		_map_canvas.draw_circle(ppt, 10.0 + 3.5 * pulse, Color(0.96, 0.35, 0.30, 0.24 * pulse))
-		_map_canvas.draw_arc(ppt, 7.5 + 2.5 * pulse, 0.0, TAU, 20, Color("#FF7A68", 0.92), 1.8)
-		_map_canvas.draw_circle(ppt, 4.4, Color("#FF5A4E"))
-		_map_canvas.draw_circle(ppt, 2.0, Color("#FFF7D6"))
+		_map_canvas.draw_circle(ppt, 12.0 + 3.5 * pulse, Color(0.96, 0.35, 0.30, 0.24 * pulse))
+		_map_canvas.draw_arc(ppt, 9.5 + 2.5 * pulse, 0.0, TAU, 20, Color("#FF7A68", 0.92), 1.6)
+		if not _draw_map_icon("player", ppt, 24.0):
+			_map_canvas.draw_circle(ppt, 4.4, Color("#FF5A4E"))
 
 		# Floating "你在这里" pill badge
 		var here_txt: String = "你在这里"

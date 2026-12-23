@@ -1,12 +1,15 @@
 # Godot 4 generated cache & exports
 .godot/
+build/
 *.log
 *.translation
 export_presets.cfg
+override.cfg
 
 # OS / Editor clutter
 .DS_Store
-Icon?
+*.tmp
+*.bak
 
 # Non-runtime art drafts & raw white-background source intermediates
 assets/art/archive/

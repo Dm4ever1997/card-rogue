@@ -10,6 +10,10 @@ signal quit_pressed
 var _continue_btn: Button = null
 var _new_btn: Button = null
 var _particles_layer: Control = null
+var _emblem_holder: Control = null
+var _emblem_rect: TextureRect = null
+var _emblem_glow_tex: GradientTexture2D = null
+var _ornament_rect: TextureRect = null
 var _particles: Array[Dictionary] = []
 var _t: float = 0.0
 
@@ -17,7 +21,27 @@ var _t: float = 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = PrologueTheme.build_theme()
+	_build_glow_texture()
 	_build_ui()
+
+
+func _build_glow_texture() -> void:
+	var grad: Gradient = Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.28, 0.62, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.56),
+		Color(1.0, 1.0, 1.0, 0.14),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_emblem_glow_tex = GradientTexture2D.new()
+	_emblem_glow_tex.width = 160
+	_emblem_glow_tex.height = 160
+	_emblem_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	_emblem_glow_tex.fill_from = Vector2(0.5, 0.5)
+	_emblem_glow_tex.fill_to = Vector2(0.5, 0.0)
+	_emblem_glow_tex.gradient = grad
 
 
 func _build_ui() -> void:
@@ -34,7 +58,7 @@ func _build_ui() -> void:
 	# Deep navy vignette veil
 	var veil: ColorRect = ColorRect.new()
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.035, 0.055, 0.10, 0.68)
+	veil.color = Color(0.032, 0.052, 0.095, 0.70)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
 
@@ -58,119 +82,146 @@ func _build_ui() -> void:
 	# Left-aligned editorial title block + vertical menu card
 	var margin: MarginContainer = MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 84)
-	margin.add_theme_constant_override("margin_right", 84)
-	margin.add_theme_constant_override("margin_top", 72)
-	margin.add_theme_constant_override("margin_bottom", 64)
+	margin.add_theme_constant_override("margin_left", 80)
+	margin.add_theme_constant_override("margin_right", 80)
+	margin.add_theme_constant_override("margin_top", 54)
+	margin.add_theme_constant_override("margin_bottom", 54)
 	add_child(margin)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
 	hbox.add_theme_constant_override("separation", 48)
 	margin.add_child(hbox)
 
-	# Left column: Title & Menu
+	# Left column: Bespoke Brand Emblem + Title + Ornament + Menu
 	var left_vb: VBoxContainer = VBoxContainer.new()
-	left_vb.custom_minimum_size = Vector2(460.0, 0.0)
+	left_vb.custom_minimum_size = Vector2(490.0, 0.0)
 	left_vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	left_vb.add_theme_constant_override("separation", 18)
+	left_vb.add_theme_constant_override("separation", 12)
 	hbox.add_child(left_vb)
 
 	var eyebrow: Label = Label.new()
 	eyebrow.text = "NEW ERA 398 · NIGHT CITY LEVEL 9"
-	eyebrow.add_theme_font_size_override("font_size", 13)
+	eyebrow.add_theme_font_size_override("font_size", 12)
 	eyebrow.add_theme_color_override("font_color", PrologueTheme.COL_GOLD)
 	left_vb.add_child(eyebrow)
 
-	# Optional Wave 2 bespoke emblem & title banner slots (renders seamlessly when present; graceful typography fallback otherwise)
 	var title_row: HBoxContainer = HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 14)
+	title_row.add_theme_constant_override("separation", 16)
 	title_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	left_vb.add_child(title_row)
 
 	var emblem_tex: Texture2D = PrologueTheme.load_branding("logo_emblem.png")
 	if emblem_tex != null:
-		var emblem_rect: TextureRect = TextureRect.new()
-		emblem_rect.name = "LogoEmblem"
-		emblem_rect.custom_minimum_size = Vector2(64.0, 64.0)
-		emblem_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		emblem_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		emblem_rect.texture = emblem_tex
-		emblem_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		title_row.add_child(emblem_rect)
+		_emblem_holder = Control.new()
+		_emblem_holder.name = "LogoEmblemHolder"
+		_emblem_holder.custom_minimum_size = Vector2(92.0, 92.0)
+		_emblem_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_emblem_holder.draw.connect(_draw_emblem_glow)
+		title_row.add_child(_emblem_holder)
+
+		_emblem_rect = TextureRect.new()
+		_emblem_rect.name = "LogoEmblem"
+		_emblem_rect.position = Vector2(4.0, 4.0)
+		_emblem_rect.size = Vector2(84.0, 84.0)
+		_emblem_rect.pivot_offset = Vector2(42.0, 42.0)
+		_emblem_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_emblem_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_emblem_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_emblem_rect.texture = emblem_tex
+		_emblem_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_emblem_holder.add_child(_emblem_rect)
+
+	var title_vb: VBoxContainer = VBoxContainer.new()
+	title_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_vb.add_theme_constant_override("separation", 2)
+	title_row.add_child(title_vb)
 
 	var title_lbl: Label = Label.new()
-	title_lbl.text = "逆熵-候鸟"
+	title_lbl.name = "TitleLabel"
+	title_lbl.text = "逆熵 · 候鸟"
 	title_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-	title_lbl.add_theme_font_size_override("font_size", 56)
-	title_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT_WARM)
-	title_row.add_child(title_lbl)
+	title_lbl.add_theme_font_size_override("font_size", 54)
+	title_lbl.add_theme_color_override("font_color", Color("#F4D382"))
+	title_lbl.add_theme_color_override("font_outline_color", Color("#080D16"))
+	title_lbl.add_theme_constant_override("outline_size", 5)
+	title_lbl.add_theme_color_override("font_shadow_color", Color(0.84, 0.62, 0.24, 0.35))
+	title_lbl.add_theme_constant_override("shadow_offset_x", 0)
+	title_lbl.add_theme_constant_override("shadow_offset_y", 3)
+	title_vb.add_child(title_lbl)
+
+	var en_sub: Label = Label.new()
+	en_sub.text = "NEGENTROPY : MIGRATORY BIRD"
+	en_sub.add_theme_font_size_override("font_size", 11)
+	en_sub.add_theme_color_override("font_color", Color("#8BB8D8"))
+	title_vb.add_child(en_sub)
 
 	var ornament_tex: Texture2D = PrologueTheme.load_branding("title_banner_ornament.png")
 	if ornament_tex != null:
-		var ornament_rect: TextureRect = TextureRect.new()
-		ornament_rect.name = "TitleBannerOrnament"
-		ornament_rect.custom_minimum_size = Vector2(360.0, 20.0)
-		ornament_rect.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		ornament_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		ornament_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ornament_rect.texture = ornament_tex
-		ornament_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		left_vb.add_child(ornament_rect)
+		_ornament_rect = TextureRect.new()
+		_ornament_rect.name = "TitleBannerOrnament"
+		_ornament_rect.custom_minimum_size = Vector2(384.0, 48.0)
+		_ornament_rect.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_ornament_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_ornament_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_ornament_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		_ornament_rect.texture = ornament_tex
+		_ornament_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left_vb.add_child(_ornament_rect)
 
 	var sub_pill: PanelContainer = PanelContainer.new()
 	sub_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	sub_pill.add_theme_stylebox_override("panel", PrologueTheme.make_pill(Color(0.08, 0.13, 0.22, 0.90), PrologueTheme.COL_GOLD, 16, 6))
+	sub_pill.add_theme_stylebox_override("panel", PrologueTheme.make_pill(Color(0.08, 0.13, 0.22, 0.90), PrologueTheme.COL_GOLD, 16, 5))
 	left_vb.add_child(sub_pill)
 
 	var sub_lbl: Label = Label.new()
 	sub_lbl.text = "序章 · 断光"
 	sub_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-	sub_lbl.add_theme_font_size_override("font_size", 20)
+	sub_lbl.add_theme_font_size_override("font_size", 19)
 	sub_lbl.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
 	sub_pill.add_child(sub_lbl)
 
 	var spacer: Control = Control.new()
-	spacer.custom_minimum_size = Vector2(0.0, 12.0)
+	spacer.custom_minimum_size = Vector2(0.0, 6.0)
 	left_vb.add_child(spacer)
 
 	var menu_panel: PanelContainer = PanelContainer.new()
 	menu_panel.custom_minimum_size = Vector2(360.0, 0.0)
 	menu_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	menu_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.047, 0.075, 0.125, 0.92), PrologueTheme.COL_GOLD, 1, 10, 20, 18))
+	menu_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.047, 0.075, 0.125, 0.92), PrologueTheme.COL_GOLD, 1, 10, 20, 16))
 	left_vb.add_child(menu_panel)
 
 	var btn_vb: VBoxContainer = VBoxContainer.new()
-	btn_vb.add_theme_constant_override("separation", 12)
+	btn_vb.add_theme_constant_override("separation", 10)
 	menu_panel.add_child(btn_vb)
 
 	_new_btn = Button.new()
 	_new_btn.text = "开始新游戏"
-	_new_btn.custom_minimum_size = Vector2(310.0, 46.0)
+	_new_btn.custom_minimum_size = Vector2(310.0, 44.0)
 	PrologueTheme.style_primary_button(_new_btn)
 	_new_btn.pressed.connect(func() -> void: new_game_pressed.emit())
 	btn_vb.add_child(_new_btn)
 
 	_continue_btn = Button.new()
 	_continue_btn.text = "继续存档"
-	_continue_btn.custom_minimum_size = Vector2(310.0, 44.0)
+	_continue_btn.custom_minimum_size = Vector2(310.0, 42.0)
 	_continue_btn.pressed.connect(func() -> void: continue_pressed.emit())
 	btn_vb.add_child(_continue_btn)
 
 	var battle_btn: Button = Button.new()
 	battle_btn.text = "自由 2D 战斗演示"
-	battle_btn.custom_minimum_size = Vector2(310.0, 42.0)
+	battle_btn.custom_minimum_size = Vector2(310.0, 40.0)
 	battle_btn.pressed.connect(func() -> void: free_battle_pressed.emit())
 	btn_vb.add_child(battle_btn)
 
 	var set_btn: Button = Button.new()
 	set_btn.text = "设置"
-	set_btn.custom_minimum_size = Vector2(310.0, 40.0)
+	set_btn.custom_minimum_size = Vector2(310.0, 38.0)
 	set_btn.pressed.connect(func() -> void: settings_pressed.emit())
 	btn_vb.add_child(set_btn)
 
 	var quit_btn: Button = Button.new()
 	quit_btn.text = "退出"
-	quit_btn.custom_minimum_size = Vector2(310.0, 40.0)
+	quit_btn.custom_minimum_size = Vector2(310.0, 38.0)
 	quit_btn.pressed.connect(func() -> void: quit_pressed.emit())
 	btn_vb.add_child(quit_btn)
 
@@ -195,6 +246,14 @@ func _build_ui() -> void:
 	add_child(p417)
 
 
+func get_emblem_texture() -> Texture2D:
+	return _emblem_rect.texture if _emblem_rect != null else null
+
+
+func get_ornament_texture() -> Texture2D:
+	return _ornament_rect.texture if _ornament_rect != null else null
+
+
 func set_has_save(has_save: bool) -> void:
 	if _continue_btn != null:
 		_continue_btn.disabled = not has_save
@@ -216,6 +275,33 @@ func _process(delta: float) -> void:
 		pt["y"] = fposmod(float(pt["y"]) - float(pt["spd"]) * delta, 1.0)
 	if _particles_layer != null:
 		_particles_layer.queue_redraw()
+	if _emblem_rect != null:
+		var breath: float = 1.0 + 0.028 * sin(_t * 1.9)
+		_emblem_rect.scale = Vector2(breath, breath)
+		_emblem_rect.position.y = 4.0 + sin(_t * 1.45) * 1.8
+	if _emblem_holder != null:
+		_emblem_holder.queue_redraw()
+
+
+func _draw_emblem_glow() -> void:
+	if _emblem_holder == null or _emblem_glow_tex == null:
+		return
+	var sz: Vector2 = _emblem_holder.size
+	var pulse_g: float = 0.24 + 0.10 * sin(_t * 1.8)
+	var pulse_c: float = 0.20 + 0.09 * sin(_t * 1.8 + 1.9)
+	# Dual warm-gold (left-top) & cool-cyan (right-bottom) soft radial micro-glow
+	_emblem_holder.draw_texture_rect(
+		_emblem_glow_tex,
+		Rect2(Vector2(-24.0, -24.0), sz + Vector2(40.0, 40.0)),
+		false,
+		Color(0.95, 0.72, 0.30, pulse_g)
+	)
+	_emblem_holder.draw_texture_rect(
+		_emblem_glow_tex,
+		Rect2(Vector2(-12.0, -10.0), sz + Vector2(36.0, 36.0)),
+		false,
+		Color(0.24, 0.78, 0.98, pulse_c)
+	)
 
 
 func _draw_particles() -> void:

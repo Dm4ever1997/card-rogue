@@ -1015,6 +1015,8 @@ func _open_ending_screen() -> void:
 	_hide_all_modals()
 	hud.visible = false
 	_in_gameplay = false
+	if audio != null:
+		audio.set_ending_music()
 	ending_overlay.open_ending(p_state)
 
 
@@ -1088,6 +1090,50 @@ func _on_battle_finished(battle_id: String, outcome: String, _final_state: Battl
 		_play_dialogue_id(post_dlg)
 	else:
 		p_state.set_busy(false)
+
+
+func _start_battle_vfx_showcase() -> void:
+	await _start_prologue_battle("B04")
+	var scr: BattleScreen = battle_bridge.get_active_screen()
+	if scr == null or scr.engine == null:
+		return
+	var eng: BattleEngine = scr.engine
+	var st: BattleState = eng.state
+	# Place rich ground effects across visible 6x3 tiles: fire, emp_field, gravity_well, oxygen
+	GridSystem.place_tile(st, 8, "fire", 3, eng, false)
+	GridSystem.place_tile(st, 9, "emp_field", 3, eng, false)
+	GridSystem.place_tile(st, 10, "gravity_well", 3, eng, false)
+	GridSystem.place_tile(st, 14, "oxygen", 3, eng, false)
+	# Seed player statuses (verifies Chinese status dictionary + stat_* icons, 0 snake_case leaks!)
+	st.player_statuses["burn_mult_turn"] = { "value": 50, "turns": 2 }
+	st.player_statuses["next_thermal_extra_turn"] = { "value": 1, "turns": 2 }
+	st.player_statuses["emp_vuln"] = { "value": 20, "turns": 1 }
+	st.player_statuses["anchor_self"] = { "value": 1, "turns": 2 }
+	st.player_shield = 800
+	st.player_dodge = 1
+	st.overload = 6500
+	st.ep = maxi(4, st.ep_max)
+	# Ensure playable cards are in hand
+	if st.hand.is_empty():
+		eng._create_card_instance("pulse", [], st.hand)
+		eng._create_card_instance("ember_spark", [], st.hand)
+		eng._create_card_instance("micro_well", [], st.hand)
+	eng.drain_visual_events()
+	scr.refresh_all(false)
+	# On GPU runs, trigger a clean showcase burst after a short beat so screenshots capture new VFX
+	if DisplayServer.get_name() != "headless" and is_inside_tree():
+		var tmr: SceneTreeTimer = get_tree().create_timer(0.95, true, false, true)
+		tmr.timeout.connect(func() -> void:
+			if is_instance_valid(scr) and scr.vfx != null and scr._stage != null and scr.engine != null:
+				var p_pos: Vector2 = scr._stage.get_tile_center_global(scr.engine.state.player_tile)
+				var alive_e: Array[Dictionary] = scr.engine.state.get_alive_enemies()
+				var e_tile: int = int(alive_e[0].get("tile", 10)) if not alive_e.is_empty() else 10
+				var e_pos: Vector2 = scr._stage.get_tile_center_global(e_tile)
+				scr.vfx.spawn_thermal_blast(p_pos, e_pos, true)
+				scr.vfx.spawn_shield_ripple(p_pos, false)
+				scr.vfx.spawn_gravity_implosion(scr._stage.get_tile_center_global(10), 96.0, false)
+				scr.vfx.spawn_cross_slash(e_pos, 112.0, Color(1.98, 1.44, 0.36))
+		)
 
 
 func _on_retry_battle_requested(battle_id: String) -> void:
@@ -1297,6 +1343,13 @@ func apply_stage_preset(stage_key: String) -> void:
 			p_state.claim_b04_pre_supply()
 			_enter_gameplay_area("p6_launch", "retry_b04")
 			_start_prologue_battle("B04")
+		"battle_vfx_showcase":
+			p_state.new_game(398001)
+			p_state.set_flag("p5_battle3_won", true)
+			p_state.claim_p5_upgrade()
+			p_state.claim_b04_pre_supply()
+			_enter_gameplay_area("p6_launch", "retry_b04")
+			_start_battle_vfx_showcase()
 		"ending":
 			p_state.new_game(398001)
 			for cid: String in p_data.clue_order:

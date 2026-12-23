@@ -91,6 +91,7 @@ func build_area() -> void:
 	portal_label_layer = Node2D.new()
 	portal_label_layer.name = "PortalLabelLayer"
 	portal_label_layer.z_index = 14
+	portal_label_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	portal_label_layer.draw.connect(_draw_portal_labels)
 	add_child(portal_label_layer)
 
@@ -327,7 +328,9 @@ func get_minimap_snapshot(p_state: PrologueStateManager) -> Dictionary:
 				kind = "shop"
 			"event_anchor":
 				kind = "event"
-			"leak", "story_box", "story_battle", "bridge_cross", "supply_shelf", "pre_supply", "ending_board":
+			"ending_board":
+				kind = "k7"
+			"leak", "story_box", "story_battle", "bridge_cross", "supply_shelf", "pre_supply":
 				kind = "main"
 			_:
 				kind = "npc"
@@ -337,6 +340,16 @@ func get_minimap_snapshot(p_state: PrologueStateManager) -> Dictionary:
 			"kind": kind,
 			"label": str(item["prompt"]),
 		})
+
+	if actors.has("k7_shuttle"):
+		var k7_act: PrologueMapActor = actors["k7_shuttle"]
+		if k7_act != null and is_instance_valid(k7_act):
+			poi_list.append({
+				"id": "k7_shuttle_marker",
+				"pos": k7_act.position,
+				"kind": "k7",
+				"label": "K-7 维护艇",
+			})
 
 	return {
 		"area_id": area_id,
@@ -575,17 +588,24 @@ func _draw_portal_labels() -> void:
 		var raw_lbl: String = str(p.get("label", ""))
 		var txt: String = raw_lbl if unlocked else ("🔒 " + raw_lbl)
 		var col: Color = PrologueTheme.COL_GREEN if unlocked else Color("#94A3B8")
+		var dstr: String = str(p.get("direction", "right"))
+		var is_elev: bool = (dstr == "up" or dstr == "down" or raw_lbl.contains("梯") or raw_lbl.contains("升降"))
+		var p_icon: Texture2D = PrologueTheme.load_map_icon("elevator" if is_elev else "door")
+		var icon_w: float = 20.0 if p_icon != null else 0.0
 		var near: bool = (_last_player_pos.distance_to(pos) <= 170.0)
 		var bob: float = sin(_atmo_t * 2.6 + pos.x * 0.01) * 2.2
 		var tsz: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
-		var pw: float = tsz.x + 20.0
-		var ph: float = 24.0
+		var pw: float = tsz.x + 20.0 + icon_w
+		var ph: float = 26.0
 		var px: float = clampf(pos.x - pw * 0.5, 16.0, MAP_WIDTH - pw - 16.0)
-		var py: float = clampf(pos.y - 68.0 + bob, 16.0, MAP_HEIGHT - ph - 36.0)
+		var py: float = clampf(pos.y - 70.0 + bob, 16.0, MAP_HEIGHT - ph - 36.0)
 		var pill: Rect2 = Rect2(px, py, pw, ph)
 		portal_label_layer.draw_rect(pill, Color(0.045, 0.075, 0.13, 0.90 if near else 0.78))
 		portal_label_layer.draw_rect(pill, Color(col.r, col.g, col.b, 0.95 if near else 0.65), false, 1.5)
-		portal_label_layer.draw_string(font, Vector2(px + 10.0, py + 16.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, PrologueTheme.COL_TEXT_WARM if unlocked else Color("#CBD5E1"))
+		if p_icon != null:
+			var ic_mod: Color = Color.WHITE if unlocked else Color(0.65, 0.70, 0.78, 0.78)
+			portal_label_layer.draw_texture_rect(p_icon, Rect2(px + 6.0, py + 4.0, 18.0, 18.0), false, ic_mod)
+		portal_label_layer.draw_string(font, Vector2(px + 10.0 + icon_w, py + 17.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, PrologueTheme.COL_TEXT_WARM if unlocked else Color("#CBD5E1"))
 
 		if not unlocked and near:
 			var lh: String = str(p.get("lock_hint", ""))

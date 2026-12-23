@@ -176,6 +176,65 @@ static func get_card_frame_texture(frame_type: String) -> Texture2D:
 	return _load_tex("res://assets/art/ui/card_frame_%s_cutout.png" % ft)
 
 
+static func get_icon_texture(icon_id: String) -> Texture2D:
+	if icon_id == "":
+		return null
+	return _load_tex("res://assets/icons/%s.png" % icon_id)
+
+
+static func get_element_icon(elem: String) -> Texture2D:
+	match elem:
+		"kinetic":
+			return get_icon_texture("elem_kinetic")
+		"thermal":
+			return get_icon_texture("elem_thermal")
+		"gravity":
+			return get_icon_texture("elem_gravity")
+	return null
+
+
+static func get_intent_icon(kind: String) -> Texture2D:
+	match kind:
+		"attack", "attack_ff":
+			return get_icon_texture("intent_attack")
+		"defend", "shield":
+			return get_icon_texture("intent_defend")
+		"pursuit":
+			return get_icon_texture("intent_pursuit")
+		"hazard":
+			return get_icon_texture("intent_hazard")
+		"special", "skill":
+			return get_icon_texture("intent_special")
+	return get_icon_texture("intent_special")
+
+
+static func get_status_icon(status_key: String) -> Texture2D:
+	match status_key:
+		"hp":
+			return get_icon_texture("stat_hp")
+		"shield":
+			return get_icon_texture("stat_shield")
+		"ep":
+			return get_icon_texture("stat_ep")
+		"overload", "overdrive":
+			return get_icon_texture("stat_overload")
+		"burn", "burn_mult_turn", "next_thermal_extra_turn", "fire", "lava":
+			return get_icon_texture("stat_burn")
+		"emp", "emp_vuln", "emp_field":
+			return get_icon_texture("stat_emp")
+		"dodge":
+			return get_icon_texture("stat_dodge")
+		"weak", "weaken":
+			return get_icon_texture("stat_weak")
+		"resist", "anchor_self":
+			return get_icon_texture("stat_resist")
+		"gravity_well", "singularity_well", "collapse":
+			return get_icon_texture("tile_gravity_well")
+		"oxygen":
+			return get_icon_texture("tile_oxygen")
+	return null
+
+
 static func get_frame_sockets(frame_type: String) -> Dictionary:
 	_ensure_frame_layout_loaded()
 	var ft: String = frame_type if FRAME_SOCKETS.has(frame_type) else "attack"

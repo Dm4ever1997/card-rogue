@@ -68,6 +68,7 @@ class _ElementSwitch extends Control:
 		custom_minimum_size = Vector2(102.0, 29.0)
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		focus_mode = Control.FOCUS_ALL
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		mouse_entered.connect(func() -> void:
 			_hovered = true
 			hovered_sw.emit(true)
@@ -147,25 +148,16 @@ class _ElementSwitch extends Control:
 		else:
 			draw_rect(Rect2(r.position.x + 2.0, r.position.y + 3.0, 4.0, r.size.y - 6.0), Color(col.r, col.g, col.b, strip_a))
 
-		# Engraved geometric element sigil
-		var ic: Vector2 = Vector2(r.position.x + 20.0, r.position.y + r.size.y * 0.5)
-		var ic_col: Color = col.lerp(Color.WHITE, 0.25) if _is_active else (col if _can_shift else Color("#5A564E"))
-		if _elem == "kinetic":
-			for k_i: int in range(2):
-				var ox: float = -4.0 + float(k_i) * 5.0
-				draw_polyline(PackedVector2Array([
-					ic + Vector2(ox - 2.0, -5.0), ic + Vector2(ox + 3.0, 0.0), ic + Vector2(ox - 2.0, 5.0),
-				]), ic_col, 2.0, true)
-		elif _elem == "thermal":
-			draw_colored_polygon(PackedVector2Array([
-				ic + Vector2(0.0, -6.5), ic + Vector2(5.0, 0.0), ic + Vector2(3.5, 5.5),
-				ic + Vector2(0.0, 6.5), ic + Vector2(-3.5, 5.5), ic + Vector2(-5.0, 0.0),
-			]), ic_col)
-			draw_circle(ic + Vector2(0.0, 2.0), 2.2, Color("#FFF3C4") if (_is_active or _can_shift) else Color("#302C28"))
+		# Commercial element badge icon (20x20 mipmapped RGBA) with vector fallback
+		var ic: Vector2 = Vector2(r.position.x + 21.0, r.position.y + r.size.y * 0.5)
+		var elem_tex: Texture2D = ArtRegistry.get_element_icon(_elem)
+		if elem_tex != null:
+			var isz: float = 21.0 if _is_active else 19.0
+			var icon_mod: Color = Color(1.12, 1.12, 1.12, 1.0) if _is_active else (Color.WHITE if _can_shift else Color(0.55, 0.55, 0.58, 0.72))
+			draw_texture_rect(elem_tex, Rect2(ic - Vector2(isz * 0.5, isz * 0.5), Vector2(isz, isz)), false, icon_mod)
 		else:
-			draw_arc(ic, 5.6, 0.3, PI * 1.85, 14, ic_col, 1.8, true)
-			draw_circle(ic, 2.3, Color("#0A0D12"))
-			draw_arc(ic, 2.3, 0.0, TAU, 10, ic_col, 1.0, true)
+			var ic_col: Color = col.lerp(Color.WHITE, 0.25) if _is_active else (col if _can_shift else Color("#5A564E"))
+			draw_circle(ic, 5.0, ic_col)
 
 		# Crisp brass corner rivets on right
 		draw_circle(Vector2(r.end.x - 4.0, r.position.y + 4.0), 1.4, Color(0.75, 0.58, 0.34, 0.7))

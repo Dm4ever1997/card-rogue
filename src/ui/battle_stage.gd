@@ -84,6 +84,7 @@ var _preview_tile_overrides: Dictionary[int, Dictionary] = {}
 var _anim_t: float = 0.0
 var _combo_step: int = 0
 var _intro_bg_tween: Tween = null
+var _fx_glow_tex: GradientTexture2D = null
 var _back_particles: Array[Dictionary] = []
 var _front_particles: Array[Dictionary] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -136,6 +137,22 @@ func _init() -> void:
 	add_child(_summon_holder)
 
 	_rng.seed = 2026
+	var fx_grad: Gradient = Gradient.new()
+	fx_grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	fx_grad.offsets = PackedFloat32Array([0.0, 0.28, 0.62, 1.0])
+	fx_grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.58),
+		Color(1.0, 1.0, 1.0, 0.16),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_fx_glow_tex = GradientTexture2D.new()
+	_fx_glow_tex.width = 128
+	_fx_glow_tex.height = 128
+	_fx_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	_fx_glow_tex.fill_from = Vector2(0.5, 0.5)
+	_fx_glow_tex.fill_to = Vector2(0.5, 0.0)
+	_fx_glow_tex.gradient = fx_grad
 	for _i: int in range(64):
 		_back_particles.append(_make_particle(true))
 	for _j: int in range(48):
@@ -655,6 +672,7 @@ func _ensure_front_layers() -> void:
 		_front_fx_overlay = Control.new()
 		_front_fx_overlay.name = "FrontTerrainFx"
 		_front_fx_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_front_fx_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_front_fx_overlay.z_index = Z_GROUND_FX
 		_front_fx_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_front_fx_overlay.draw.connect(_draw_front_terrain_fx)
@@ -967,6 +985,8 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 			var hero_p: Vector2 = get_tile_center_global(_state.player_tile)
 			if elem_s == "kinetic":
 				vfx.spawn_kinetic_pierce(hero_p, dpos, heavy)
+			elif elem_s == "thermal":
+				vfx.spawn_thermal_blast(hero_p, dpos, heavy)
 			elif elem_s == "gravity":
 				vfx.spawn_gravity_implosion(dpos, 118.0 if heavy else 88.0, heavy)
 			else:
@@ -976,6 +996,7 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 				_tokens["player"].play_lunge(1.0, vfx)
 
 		if is_weak:
+			vfx.spawn_cross_slash(dpos, 118.0, Color(1.98, 1.44, 0.36))
 			vfx.spawn_crit_lines(dpos, 134.0, UiTheme.COL_GOLD)
 			vfx.spawn_slash(dpos, 0.72, 112.0, Color(1.95, 1.35, 0.35), true)
 			juice.punch_zoom(0.032, 0.22)
@@ -1477,33 +1498,78 @@ func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Fo
 	var rs: float = clampf(tw / 200.0, 0.55, 1.2)
 	var base_y: float = c.y + th * 0.18
 	# Soft tint so the marked tile reads on the painted floor
-	canvas.draw_colored_polygon(q, Color(col.r, col.g, col.b, 0.14))
+	canvas.draw_colored_polygon(q, Color(col.r, col.g, col.b, 0.12))
+	var glow_rect: Rect2 = Rect2(c - Vector2(tw * 0.48, th * 0.56), Vector2(tw * 0.96, th * 1.12))
 	if kind == "fire" or kind == "lava" or bool(te.get("molten_cage", false)):
-		# Warm molten floor bounce glow + layered HDR flame tongues
-		canvas.draw_set_transform(c, 0.0, Vector2(1.0, th / tw * 1.2))
-		canvas.draw_circle(Vector2.ZERO, tw * 0.42, Color(1.6, 0.52, 0.14, 0.30))
-		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		for f_i: int in range(7):
-			var fx: float = c.x - tw * 0.36 + float(f_i) * (tw * 0.72 / 6.0)
-			var fh: float = ((44.0 if kind == "lava" else 30.0) + sin(_anim_t * 9.0 + float(f_i) * 1.4) * 9.0) * rs
-			var fwid: float = 11.0 * rs
+		# Smooth GradientTexture2D radial fire/lava light (zero concentric banding!)
+		if _fx_glow_tex != null:
+			var glow_col: Color = Color(1.65, 0.36, 0.10, 0.46) if kind == "lava" else Color(1.75, 0.62, 0.18, 0.38)
+			canvas.draw_texture_rect(_fx_glow_tex, glow_rect, false, glow_col)
+		if kind == "lava":
+			# Cracked basalt crust + pulsing incandescent magma fissures + rising crimson heat haze
+			var lp_pulse: float = 0.72 + 0.28 * sin(_anim_t * 4.6 + float(tile_idx))
+			var crack_a: PackedVector2Array = PackedVector2Array([
+				q[3].lerp(q[0], 0.25).lerp(c, 0.18),
+				c + Vector2(-tw * 0.14, -th * 0.08),
+				c + Vector2(tw * 0.08, th * 0.10),
+				q[2].lerp(q[1], 0.42).lerp(c, 0.16),
+			])
+			var crack_b: PackedVector2Array = PackedVector2Array([
+				c + Vector2(-tw * 0.06, -th * 0.22),
+				c + Vector2(tw * 0.02, th * 0.02),
+				c + Vector2(-tw * 0.10, th * 0.22),
+			])
+			canvas.draw_polyline(crack_a, Color(1.85, 0.42, 0.10, 0.82 * lp_pulse), 3.4, true)
+			canvas.draw_polyline(crack_a, Color(2.0, 1.48, 0.48, 0.92 * lp_pulse), 1.4, true)
+			canvas.draw_polyline(crack_b, Color(1.85, 0.52, 0.14, 0.78 * lp_pulse), 2.4, true)
+			for hm: int in range(4):
+				var hy: float = base_y - fmod(_anim_t * 24.0 + float(hm) * 16.0, 48.0 * rs)
+				var hx: float = c.x + sin(_anim_t * 2.5 + float(hm) * 1.9) * tw * 0.24
+				canvas.draw_circle(Vector2(hx, hy), 7.0 * rs, Color(0.55, 0.12, 0.08, 0.22))
+		# Dynamic dual-layer flickering flame tongues + embers
+		var n_flames: int = 8 if kind == "lava" else 7
+		for f_i: int in range(n_flames):
+			var fx: float = c.x - tw * 0.36 + float(f_i) * (tw * 0.72 / float(maxi(1, n_flames - 1)))
+			var sway: float = sin(_anim_t * 7.4 + float(f_i) * 1.7 + float(tile_idx)) * 5.2 * rs
+			var fh: float = ((40.0 if kind == "lava" else 32.0) + sin(_anim_t * 9.5 + float(f_i) * 1.4) * 9.5) * rs
+			var fwid: float = 11.5 * rs
 			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - fwid, base_y), Vector2(fx + sin(_anim_t * 7.0 + float(f_i)) * 4.0 * rs, base_y - fh), Vector2(fx + fwid, base_y),
-			]), Color(1.55, 0.36, 0.10, 0.72))
+				Vector2(fx - fwid, base_y), Vector2(fx + sway, base_y - fh), Vector2(fx + fwid, base_y),
+			]), Color(1.60, 0.38, 0.10, 0.72))
 			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - fwid * 0.5, base_y), Vector2(fx, base_y - fh * 0.58), Vector2(fx + fwid * 0.5, base_y),
-			]), Color(1.95, 1.32, 0.42, 0.86))
+				Vector2(fx - fwid * 0.48, base_y), Vector2(fx + sway * 0.55, base_y - fh * 0.62), Vector2(fx + fwid * 0.48, base_y),
+			]), Color(2.0, 1.38, 0.45, 0.88))
 	if kind == "gravity_well" or kind == "singularity_well" or bool(te.get("molten_cage", false)):
-		canvas.draw_set_transform(c, 0.0, Vector2(1.0, th / tw * 1.25))
-		var rad: float = tw * 0.30 + sin(_anim_t * 4.8) * 4.0 * rs
-		canvas.draw_circle(Vector2.ZERO, rad * 0.58, Color(0.06, 0.02, 0.12, 0.82))
-		canvas.draw_arc(Vector2.ZERO, rad, 0.0, TAU, 32, Color(1.12, 0.60, 1.85, 0.88), 4.0, true)
-		canvas.draw_arc(Vector2.ZERO, rad * 0.68, _anim_t * 2.5, _anim_t * 2.5 + PI * 1.4, 24, Color(1.75, 1.25, 2.0, 0.94), 3.0, true)
+		# Smooth GradientTexture2D gravity accretion halo (0 concentric ring banding!) + swirling arcs + icon
+		if _fx_glow_tex != null:
+			var g_pulse: float = 0.82 + 0.18 * sin(_anim_t * 3.8 + float(tile_idx))
+			canvas.draw_texture_rect(_fx_glow_tex, glow_rect, false, Color(0.56, 0.26, 1.35, 0.44 * g_pulse))
+		canvas.draw_set_transform(c, 0.0, Vector2(1.0, th / tw * 1.22))
+		var rad: float = tw * 0.32 + sin(_anim_t * 4.4) * 3.5 * rs
+		canvas.draw_arc(Vector2.ZERO, rad, _anim_t * 1.4, _anim_t * 1.4 + PI * 1.45, 28, Color(1.15, 0.62, 1.92, 0.82), 3.4, true)
+		canvas.draw_arc(Vector2.ZERO, rad * 0.70, -_anim_t * 2.3, -_anim_t * 2.3 + PI * 1.35, 24, Color(1.68, 1.24, 2.0, 0.88), 2.4, true)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var gw_tex: Texture2D = ArtRegistry.get_icon_texture("tile_gravity_well")
+		if gw_tex != null:
+			var gsz: float = clampf(26.0 * rs, 18.0, 28.0)
+			canvas.draw_texture_rect(gw_tex, Rect2(c - Vector2(gsz * 0.5, gsz * 0.55), Vector2(gsz, gsz)), false, Color(1.0, 1.0, 1.0, 0.86))
 	if kind == "oxygen":
-		for b_i: int in range(6):
-			var by: float = base_y - fmod(_anim_t * 42.0 + float(b_i) * 14.0, 58.0 * rs)
-			canvas.draw_circle(Vector2(c.x - tw * 0.36 + float(b_i) * (tw * 0.72 / 5.0), by), 5.0 * rs, Color(0.45, 1.25, 1.65, 0.64))
+		# Soft cyan mist + gently rising translucent bubbles with specular highlights + tile_oxygen icon
+		if _fx_glow_tex != null:
+			canvas.draw_texture_rect(_fx_glow_tex, glow_rect, false, Color(0.26, 0.84, 1.15, 0.34))
+		for b_i: int in range(7):
+			var b_phase: float = fmod(_anim_t * 0.62 + float(b_i) * 0.19 + float(tile_idx) * 0.11, 1.0)
+			var by: float = base_y - b_phase * 58.0 * rs
+			var bx: float = c.x - tw * 0.34 + float(b_i) * (tw * 0.68 / 6.0) + sin(_anim_t * 2.8 + float(b_i) * 1.5) * 4.5 * rs
+			var br: float = (4.2 + sin(float(b_i) * 2.1) * 1.6) * rs
+			var ba: float = sin(b_phase * PI) * 0.72
+			canvas.draw_circle(Vector2(bx, by), br, Color(0.42, 1.18, 1.55, ba * 0.34))
+			canvas.draw_arc(Vector2(bx, by), br, 0.0, TAU, 12, Color(0.75, 1.48, 1.85, ba * 0.88), 1.2, true)
+			canvas.draw_circle(Vector2(bx - br * 0.32, by - br * 0.32), br * 0.25, Color(1.9, 2.0, 2.0, ba * 0.9))
+		var ox_tex: Texture2D = ArtRegistry.get_icon_texture("tile_oxygen")
+		if ox_tex != null:
+			var osz: float = clampf(24.0 * rs, 18.0, 26.0)
+			canvas.draw_texture_rect(ox_tex, Rect2(c - Vector2(osz * 0.5, osz * 0.55), Vector2(osz, osz)), false, Color(1.0, 1.0, 1.0, 0.86))
 	if kind == "accel_rail":
 		var la: Vector2 = q[3].lerp(q[0], 0.30)
 		var lb: Vector2 = q[2].lerp(q[1], 0.30)
@@ -1525,30 +1591,40 @@ func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Fo
 	if kind == "emp_field":
 		var ep_pulse: float = 0.68 + 0.32 * sin(_anim_t * 7.2 + float(tile_idx))
 		var e_out: PackedVector2Array = PackedVector2Array([q[0], q[1], q[2], q[3], q[0]])
-		canvas.draw_colored_polygon(q, Color(0.38, 0.24, 0.78, 0.22 * ep_pulse))
-		canvas.draw_polyline(e_out, Color(0.45, 0.92, 1.45, 0.88 * ep_pulse), 2.4, true)
-		var inner_q: PackedVector2Array = PackedVector2Array([
-			q[0].lerp(c, 0.16), q[1].lerp(c, 0.16), q[2].lerp(c, 0.16), q[3].lerp(c, 0.16), q[0].lerp(c, 0.16),
-		])
-		canvas.draw_polyline(inner_q, Color(0.82, 0.48, 1.55, 0.72 * ep_pulse), 1.4, true)
-		# Crackling cyan-violet lightning pulse arcs across the tile
-		var lx0: Vector2 = q[3].lerp(q[0], 0.5).lerp(c, 0.15)
-		var lx1: Vector2 = q[2].lerp(q[1], 0.5).lerp(c, 0.15)
-		var zig: PackedVector2Array = PackedVector2Array()
-		for zi: int in range(6):
-			var u: float = float(zi) / 5.0
-			var zp: Vector2 = lx0.lerp(lx1, u)
-			if zi > 0 and zi < 5:
-				zp.y += sin(_anim_t * 18.0 + float(zi) * 2.3 + float(tile_idx)) * th * 0.28
-			zig.append(zp)
-		canvas.draw_polyline(zig, Color(0.60, 1.35, 1.85, 0.88 * ep_pulse), 2.0, true)
-		canvas.draw_polyline(zig, Color(1.45, 0.95, 1.95, 0.72 * ep_pulse), 1.1, true)
+		if _fx_glow_tex != null:
+			canvas.draw_texture_rect(_fx_glow_tex, glow_rect, false, Color(0.46, 0.32, 1.25, 0.32 * ep_pulse))
+		canvas.draw_colored_polygon(q, Color(0.32, 0.20, 0.72, 0.18 * ep_pulse))
+		canvas.draw_polyline(e_out, Color(0.45, 0.96, 1.55, 0.90 * ep_pulse), 2.4, true)
+		# Internal electromagnetic mesh grid lines
+		for gi_e: int in range(1, 3):
+			var gu: float = float(gi_e) / 3.0
+			canvas.draw_line(q[0].lerp(q[1], gu), q[3].lerp(q[2], gu), Color(0.55, 0.78, 1.45, 0.36 * ep_pulse), 1.1)
+			canvas.draw_line(q[0].lerp(q[3], gu), q[1].lerp(q[2], gu), Color(0.75, 0.52, 1.55, 0.36 * ep_pulse), 1.1)
+		# Dual jumping jagged electric arcs
+		for arc_i: int in range(2):
+			var v_off: float = 0.32 if arc_i == 0 else 0.68
+			var lx0: Vector2 = q[3].lerp(q[0], v_off).lerp(c, 0.12)
+			var lx1: Vector2 = q[2].lerp(q[1], v_off).lerp(c, 0.12)
+			var zig: PackedVector2Array = PackedVector2Array()
+			for zi: int in range(7):
+				var u: float = float(zi) / 6.0
+				var zp: Vector2 = lx0.lerp(lx1, u)
+				if zi > 0 and zi < 6:
+					var jag: float = sin(_anim_t * 21.0 + float(zi) * 2.9 + float(arc_i) * 3.7 + float(tile_idx))
+					zp.y += jag * th * 0.24
+				zig.append(zp)
+			canvas.draw_polyline(zig, Color(0.50, 1.38, 1.95, 0.90 * ep_pulse), 2.2, true)
+			canvas.draw_polyline(zig, Color(1.65, 1.15, 2.0, 0.80 * ep_pulse), 1.0, true)
 
-	# Compact terrain pill tucked on the near edge of the tile
+	# Compact terrain pill tucked on the near edge of the tile (with crisp status/tile icon)
 	if font != null:
 		var lbl: String = UiTheme.tile_badge_text(te)
-		var pill_w: float = minf(86.0, tw * 0.8)
-		var pill_r: Rect2 = Rect2(c.x - pill_w * 0.5, q[3].y - 15.0, pill_w, 13.0)
-		canvas.draw_rect(pill_r, Color(0.04, 0.05, 0.09, 0.88))
+		var pill_icon: Texture2D = ArtRegistry.get_status_icon(kind)
+		var icon_sz: float = 12.0 if pill_icon != null else 0.0
+		var pill_w: float = minf(98.0, tw * 0.88)
+		var pill_r: Rect2 = Rect2(c.x - pill_w * 0.5, q[3].y - 16.0, pill_w, 15.0)
+		canvas.draw_rect(pill_r, Color(0.04, 0.05, 0.09, 0.90))
 		canvas.draw_rect(pill_r, col, false, 1.1)
-		canvas.draw_string(font, Vector2(pill_r.position.x + 2.0, pill_r.position.y + 10.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 4.0, 8, col.lerp(Color.WHITE, 0.25))
+		if pill_icon != null:
+			canvas.draw_texture_rect(pill_icon, Rect2(pill_r.position.x + 3.0, pill_r.position.y + 1.5, icon_sz, icon_sz), false)
+		canvas.draw_string(font, Vector2(pill_r.position.x + 2.0 + icon_sz, pill_r.position.y + 11.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 4.0 - icon_sz, 8, col.lerp(Color.WHITE, 0.25))

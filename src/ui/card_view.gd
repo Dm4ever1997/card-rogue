@@ -23,6 +23,7 @@ var _emblem: Control = null
 var _frame_rect: TextureRect = null
 var _frame_mat: ShaderMaterial = null
 var _cost_lbl: Label = null
+var _elem_badge: TextureRect = null
 var _name_lbl: Label = null
 var _desc_bg: Panel = null
 var _desc_holder: Control = null
@@ -137,6 +138,20 @@ func _build_ui() -> void:
 	_cost_lbl.add_theme_color_override("font_outline_color", Color("#04060A"))
 	_cost_lbl.add_theme_constant_override("outline_size", 5)
 	_root_ctrl.add_child(_cost_lbl)
+
+	# Top-right commercial element affinity badge (mipmapped 22x22)
+	_elem_badge = TextureRect.new()
+	_elem_badge.name = "ElementBadge"
+	_elem_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_elem_badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_elem_badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_elem_badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_elem_badge.anchor_left = 0.78
+	_elem_badge.anchor_top = 0.035
+	_elem_badge.anchor_right = 0.945
+	_elem_badge.anchor_bottom = 0.145
+	_elem_badge.visible = false
+	_root_ctrl.add_child(_elem_badge)
 
 	_name_lbl = _make_label("", 12, Color("#FFF7E4"))
 	_name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -275,6 +290,12 @@ func render_card(
 	var card_tex: Texture2D = ArtRegistry.get_card_texture(ci.card_id)
 	_art_rect.texture = card_tex
 	_emblem.visible = (card_tex == null)
+
+	if _elem_badge != null:
+		var badge_el: String = _element if _scope == "element" else (st.current_element if _scope == "form" else "")
+		var b_tex: Texture2D = ArtRegistry.get_element_icon(badge_el) if badge_el != "" else null
+		_elem_badge.texture = b_tex
+		_elem_badge.visible = (b_tex != null)
 
 	var is_rare_or_mut: bool = (str(cdef.get("rarity", "common")) == "rare" or not ci.mutations.is_empty())
 	if _frame_mat != null:

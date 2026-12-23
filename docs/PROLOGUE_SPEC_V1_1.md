@@ -256,7 +256,7 @@
 
 ### 4.2 关卡流程总览
 
-![序章路线总览](images/00-overview.png)
+![序章路线总览](prologue-spec-images/00-overview.png)
 
 | 区域 | 旧流程对应 | 强制战斗 | 可选战斗 | 偶遇点 | 固定解谜 | 拿到的主线信息 |
 |---|---|---|---|---|---|---|
@@ -405,17 +405,13 @@
 
 > 口径说明：**参考对象是 Eastward 的地图设计与行走画面风格，不是它的键位/按键表，也不是把地图照抄过来。** 本作的 P1–P6 路网、地标、建筑与可交互物均为原创；参考图只用于讨论镜头、角色比例、行走画面、路径和场景密度。
 
-制作前我查了 **Eastward / 风来之国** 的 Steam 官方截图、官方 Launch Day Trailer 的关键帧、Pixpil 主程序的开发者访谈和相关评测。图片与详细来源在 `references/eastward/`。以下结论已经并入 §5.1、§5.2、§5.3 与 §12。
+制作前我查了 **Eastward / 风来之国** 的 Steam 官方截图、官方 Launch Day Trailer 的关键帧、Pixpil 主程序的开发者访谈和相关评测（原外部参考图归档于本地策划参考包，未随公开代码仓分发，以下设计结论已并入 §5.1、§5.2、§5.3 与 §12）：
 
-![Eastward 行走画面风格参考：固定镜头、角色比例、四向动画与地图可读性](references/eastward/selected/eastward-ref-00-walking-style.png)
-
-![Eastward 参考：城镇街道的台阶、店铺与上下层动线](references/eastward/selected/eastward-ref-01-town-street.png)
-
-![Eastward 参考：乡间站台的地标、空地与前景遮挡](references/eastward/selected/eastward-ref-02-village-platform.png)
-
-![Eastward 参考：夜间营地的灯光路径与围合空间](references/eastward/selected/eastward-ref-03-night-camp.png)
-
-![Eastward 参考：室内解谜的高低层次与可读障碍](references/eastward/selected/eastward-ref-04-interior-puzzle.png)
+- 参考项 00：行走画面风格（固定镜头、角色比例、四向动画与地图可读性）
+- 参考项 01：城镇街道的台阶、店铺与上下层动线
+- 参考项 02：乡间站台的地标、空地与前景遮挡
+- 参考项 03：夜间营地的灯光路径与围合空间
+- 参考项 04：室内解谜的高低层次与可读障碍
 
 **行走画面风格（只借“画面气质”，不借键位）：**
 
@@ -456,7 +452,7 @@
 
 ### 6.1 P1 · 第九层 · 管廊（断光）
 
-![P1 管廊布局示意](images/01-p1-pipe.png)
+![P1 管廊布局示意](prologue-spec-images/01-p1-pipe.png)
 
 **定位：** 开局区域。只有移动、观察、互动，没有战斗、没有随机事件。目标是让玩家熟悉：走动、按 E 看东西、跟着灯光/声音找下一个点，以及“环境本身会说话”。
 
@@ -526,7 +522,7 @@
 
 ### 6.2 P2 · 第九层 · 聚居区（核对）
 
-![P2 聚居区布局示意](images/02-p2-homes.png)
+![P2 聚居区布局示意](prologue-spec-images/02-p2-homes.png)
 
 **定位：** 第一次遇到管理局的人；起名；第一场强制战斗；第一次使用 Card Rogue 战斗并与地图往返。包含偶遇点 B1 与可选线索 C05。
 
@@ -598,7 +594,7 @@
 
 ### 6.3 P3 · 第九层 · 断桥/竖井（会合）
 
-![P3 断桥布局示意](images/03-p3-bridge.png)
+![P3 断桥布局示意](prologue-spec-images/03-p3-bridge.png)
 
 **定位：** 418 正式登场；命名 418；揭示 312 是父亲；天幕观测；线索板教学。没有战斗。
 
@@ -677,7 +673,7 @@
 
 ### 6.4 P4 · 第八层 · 黑市仓（补给 / 第二战 / 接线）
 
-![P4 黑市仓布局示意](images/04-p4-market.png)
+![P4 黑市仓布局示意](prologue-spec-images/04-p4-market.png)
 
 **定位：** 最大的探索区。补给搜刮、固定兑换、第二场强制战斗、配电箱接线解谜、可选战斗 O1、偶遇点 D1、可选线索 C09/C11、7 号数据回收。这里也是“玩家第一次花资源换卡”的地方。
 
@@ -801,7 +797,7 @@
 
 ### 6.5 P5 · 第七层 · 旧船坞（船坞 / 终端 / 第三战）
 
-![P5 旧船坞布局示意](images/05-p5-dock.png)
+![P5 旧船坞布局示意](prologue-spec-images/05-p5-dock.png)
 
 **定位：** 找到 K-7；终端密码解谜；揭示第七号载体和 312 最后留言；第三场强制战斗；可选战斗 O2、偶遇点 E1；K-7 起飞的准备。该区与 P4 双向。
 
@@ -887,7 +883,7 @@
 
 ### 6.6 P6 · 第五层 · 发射台（核对员 / BOSS / 起飞）
 
-![P6 发射台布局示意](images/06-p6-launch.png)
+![P6 发射台布局示意](prologue-spec-images/06-p6-launch.png)
 
 **定位：** 序章高潮与收束。凡恩摊牌、BOSS（撑 8 回合）、K-7 起飞、黑屏字幕、线索板收束。没有可选战斗/偶遇。进入后不可回。
 
@@ -1420,7 +1416,7 @@
 
 ### 9.3 线索板（Tab）界面与教学
 
-![线索板 UI 布局示意](images/07-clue-board.png)
+![线索板 UI 布局示意](prologue-spec-images/07-clue-board.png)
 
 - 系统的正式名称可叫“线索板”；在游戏内可包装成 417 用义体/终端整理的“记录板”。不要把它叫成“任务列表”，它是拼图。
 - 进入方式：地图中按 Tab；战斗中/对话中不可打开；打开时暂停地图，关闭后恢复。

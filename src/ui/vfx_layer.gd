@@ -15,11 +15,16 @@ var _dust: Array[Dictionary] = []
 var _implosions: Array[Dictionary] = []
 var _glints: Array[Dictionary] = []
 var _needles: Array[Dictionary] = []
+var _scorch_marks: Array[Dictionary] = []
+var _hex_ripples: Array[Dictionary] = []
+var _cross_slashes: Array[Dictionary] = []
+var _vortex_debris: Array[Dictionary] = []
 
 var _hurt_alpha: float = 0.0
 var _hurt_heavy: bool = false
 var _hurt_reduce_flash: bool = false
 var _vignette_tex: GradientTexture2D = null
+var _soft_glow_tex: GradientTexture2D = null
 
 var _intro_active: bool = false
 var _intro_t: float = 0.0
@@ -63,9 +68,36 @@ func _init() -> void:
 	_vignette_tex.fill_to = Vector2(1.06, 0.5)
 	_vignette_tex.gradient = grad
 
+	var g_soft: Gradient = Gradient.new()
+	g_soft.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	g_soft.offsets = PackedFloat32Array([0.0, 0.30, 0.65, 1.0])
+	g_soft.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.58),
+		Color(1.0, 1.0, 1.0, 0.16),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_soft_glow_tex = GradientTexture2D.new()
+	_soft_glow_tex.width = 128
+	_soft_glow_tex.height = 128
+	_soft_glow_tex.fill = GradientTexture2D.FILL_RADIAL
+	_soft_glow_tex.fill_from = Vector2(0.5, 0.5)
+	_soft_glow_tex.fill_to = Vector2(0.5, 0.0)
+	_soft_glow_tex.gradient = g_soft
+
 
 func is_intro_active() -> bool:
 	return _intro_active
+
+
+func get_active_vfx_count() -> int:
+	return (
+		_rings.size() + _sparks.size() + _beams.size() + _slashes.size()
+		+ _afterimages.size() + _flashes.size() + _crit_lines.size()
+		+ _shards.size() + _dust.size() + _implosions.size()
+		+ _glints.size() + _needles.size() + _scorch_marks.size()
+		+ _hex_ripples.size() + _cross_slashes.size() + _vortex_debris.size()
+	)
 
 
 func clear_transient() -> void:
@@ -81,6 +113,10 @@ func clear_transient() -> void:
 	_implosions.clear()
 	_glints.clear()
 	_needles.clear()
+	_scorch_marks.clear()
+	_hex_ripples.clear()
+	_cross_slashes.clear()
+	_vortex_debris.clear()
 	_hurt_alpha = 0.0
 	_intro_active = false
 	_aim_active = false
@@ -183,33 +219,103 @@ func spawn_kinetic_pierce(from_global: Vector2, to_global: Vector2, heavy: bool 
 	if dir.length_squared() < 0.01:
 		dir = Vector2.RIGHT
 	var perp: Vector2 = Vector2(-dir.y, dir.x)
-	var count: int = 4 if heavy else 3
+	var count: int = 5 if heavy else 3
 	for i: int in range(count):
-		var spread: float = (float(i) - float(count - 1) * 0.5) * (16.0 if heavy else 11.0)
+		var spread: float = (float(i) - float(count - 1) * 0.5) * (15.0 if heavy else 10.0)
 		_needles.append({
-			"a": a + perp * spread * 0.35,
-			"b": b + dir * (48.0 if heavy else 26.0) + perp * spread,
-			"color": Color(0.55, 1.35, 1.95),
+			"a": a + perp * spread * 0.30,
+			"b": b + dir * (58.0 if heavy else 34.0) + perp * spread,
+			"color": Color(0.45, 1.38, 2.0),
 			"t": 0.0,
-			"dur": 0.22 if heavy else 0.16,
-			"w": 7.0 if (heavy and i == 1) else 4.2,
+			"dur": 0.24 if heavy else 0.17,
+			"w": 7.6 if (heavy and i == 2) else 4.2,
 		})
-	spawn_impact_flash(to_global, 56.0 if heavy else 38.0, UiTheme.COL_KINETIC, 0.15)
-	spawn_burst(to_global, 22 if heavy else 14, UiTheme.COL_KINETIC, 430.0, dir)
+	# Armor-piercing shock rings + velocity-decayed metallic shrapnel sparks
+	spawn_ring(to_global, 118.0 if heavy else 82.0, Color(0.50, 1.32, 1.95), 0.30 if heavy else 0.22)
+	spawn_ring(to_global, 72.0 if heavy else 48.0, Color(1.45, 1.78, 2.0), 0.18)
+	spawn_impact_flash(to_global, 60.0 if heavy else 40.0, UiTheme.COL_KINETIC, 0.15)
+	spawn_burst(to_global, 28 if heavy else 16, Color(0.70, 1.42, 2.0), 460.0, dir)
+	queue_redraw()
+
+
+func spawn_thermal_blast(from_global: Vector2, to_global: Vector2, heavy: bool = false) -> void:
+	if not is_inside_tree():
+		return
+	var lp: Vector2 = to_global - global_position
+	var col: Color = UiTheme.COL_THERMAL
+	spawn_beam(from_global, to_global, Color(1.85, 0.72, 0.20), 0.22 if heavy else 0.16)
+	spawn_impact_flash(to_global, 96.0 if heavy else 66.0, Color(2.0, 0.85, 0.24), 0.22 if heavy else 0.16)
+	# Radial heatwave expansion rings
+	spawn_ring(to_global, 146.0 if heavy else 104.0, Color(1.95, 0.62, 0.16), 0.38 if heavy else 0.28)
+	spawn_ring(to_global, 94.0 if heavy else 64.0, Color(2.0, 1.32, 0.38), 0.24)
+	# Transient scorch decal on target zone
+	_scorch_marks.append({
+		"pos": lp + Vector2(0.0, 18.0),
+		"r": 76.0 if heavy else 54.0,
+		"t": 0.0,
+		"dur": 0.85 if heavy else 0.60,
+	})
+	# Rising incandescent ember sparks
+	var n_embers: int = 24 if heavy else 14
+	for i: int in range(n_embers):
+		var ang: float = _rng.randf_range(-PI * 0.90, -PI * 0.10)
+		var spd: float = _rng.randf_range(95.0, 320.0 if heavy else 230.0)
+		_shards.append({
+			"pos": lp + Vector2(_rng.randf_range(-26.0, 26.0), _rng.randf_range(-20.0, 24.0)),
+			"vel": Vector2(cos(ang) * spd * 0.75, sin(ang) * spd),
+			"rot": _rng.randf_range(0.0, TAU),
+			"vrot": _rng.randf_range(-7.0, 7.0),
+			"sz": _rng.randf_range(4.2, 9.5 if heavy else 7.2),
+			"color": Color(2.0, 0.68, 0.16) if (i % 2 == 0) else Color(2.0, 1.45, 0.42),
+			"t": 0.0,
+			"dur": _rng.randf_range(0.38, 0.76),
+			"kind": "ember",
+		})
+	spawn_burst(to_global, 22 if heavy else 12, col, 360.0, Vector2(0.4, -0.8))
 	queue_redraw()
 
 
 func spawn_gravity_implosion(global_pos: Vector2, radius: float = 112.0, heavy: bool = false) -> void:
 	if not is_inside_tree():
 		return
+	var lp: Vector2 = global_pos - global_position
+	var max_r: float = radius * (1.24 if heavy else 1.0)
 	_implosions.append({
-		"pos": global_pos - global_position,
-		"max_r": radius * (1.22 if heavy else 1.0),
+		"pos": lp,
+		"max_r": max_r,
 		"heavy": heavy,
 		"t": 0.0,
-		"dur": 0.34 if heavy else 0.26,
+		"dur": 0.40 if heavy else 0.30,
 	})
+	# Orbiting star-track debris pulled inward toward singularity core
+	var n_orb: int = 16 if heavy else 10
+	for i: int in range(n_orb):
+		_vortex_debris.append({
+			"center": lp,
+			"angle": float(i) * TAU / float(n_orb) + _rng.randf_range(-0.18, 0.18),
+			"r0": max_r * _rng.randf_range(0.72, 1.18),
+			"v_ang": _rng.randf_range(5.2, 8.8),
+			"sz": _rng.randf_range(3.0, 6.2),
+			"color": Color(0.88, 0.56, 2.0) if (i % 2 == 0) else Color(1.45, 1.15, 2.0),
+			"t": 0.0,
+			"dur": 0.38 if heavy else 0.28,
+		})
+	spawn_ring(global_pos, max_r * 1.12, Color(0.65, 0.42, 1.85), 0.34)
 	spawn_burst(global_pos, 20 if heavy else 12, UiTheme.COL_GRAVITY, 300.0, Vector2.DOWN)
+	queue_redraw()
+
+
+func spawn_cross_slash(global_pos: Vector2, radius: float = 116.0, color: Color = Color(1.95, 1.42, 0.38)) -> void:
+	if not is_inside_tree():
+		return
+	_cross_slashes.append({
+		"pos": global_pos - global_position,
+		"r": radius,
+		"color": color,
+		"t": 0.0,
+		"dur": 0.24,
+	})
+	spawn_impact_flash(global_pos, radius * 0.58, color, 0.14)
 	queue_redraw()
 
 
@@ -235,22 +341,30 @@ func spawn_shield_ripple(global_pos: Vector2, is_break: bool) -> void:
 	if not is_inside_tree():
 		return
 	var lp: Vector2 = global_pos - global_position
-	var col: Color = Color(0.55, 1.38, 1.95)
-	spawn_ring(global_pos, 118.0 if is_break else 82.0, col, 0.36 if is_break else 0.24)
+	var col: Color = Color(0.45, 1.38, 2.0)
+	_hex_ripples.append({
+		"pos": lp,
+		"max_r": 96.0 if is_break else 72.0,
+		"is_break": is_break,
+		"color": col,
+		"t": 0.0,
+		"dur": 0.36 if is_break else 0.28,
+	})
+	spawn_ring(global_pos, 122.0 if is_break else 84.0, col, 0.36 if is_break else 0.24)
 	if is_break:
-		spawn_impact_flash(global_pos, 72.0, col, 0.18)
-		for i: int in range(14):
-			var ang: float = float(i) * TAU / 14.0 + _rng.randf_range(-0.2, 0.2)
-			var spd: float = _rng.randf_range(160.0, 390.0)
+		spawn_impact_flash(global_pos, 78.0, col, 0.18)
+		for i: int in range(18):
+			var ang: float = float(i) * TAU / 18.0 + _rng.randf_range(-0.18, 0.18)
+			var spd: float = _rng.randf_range(175.0, 420.0)
 			_shards.append({
 				"pos": lp + Vector2(cos(ang) * 26.0, sin(ang) * 32.0),
-				"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 90.0),
+				"vel": Vector2(cos(ang) * spd, sin(ang) * spd - 95.0),
 				"rot": _rng.randf_range(0.0, TAU),
-				"vrot": _rng.randf_range(-9.0, 9.0),
-				"sz": _rng.randf_range(7.0, 14.0),
-				"color": Color(0.60, 1.40, 2.0) if (i % 3 != 0) else Color(1.8, 1.85, 2.0),
+				"vrot": _rng.randf_range(-10.0, 10.0),
+				"sz": _rng.randf_range(7.5, 15.0),
+				"color": Color(0.55, 1.42, 2.0) if (i % 3 != 0) else Color(1.85, 1.92, 2.0),
 				"t": 0.0,
-				"dur": _rng.randf_range(0.45, 0.72),
+				"dur": _rng.randf_range(0.48, 0.76),
 				"kind": "hex",
 			})
 	queue_redraw()
@@ -478,7 +592,7 @@ func _process(_delta: float) -> void:
 	_anim_t += dt
 
 	var dirty: bool = _aim_active or _overdrive_active
-	for arr: Array[Dictionary] in [_rings, _beams, _slashes, _afterimages, _flashes, _crit_lines, _implosions, _glints, _needles]:
+	for arr: Array[Dictionary] in [_rings, _beams, _slashes, _afterimages, _flashes, _crit_lines, _implosions, _glints, _needles, _scorch_marks, _hex_ripples, _cross_slashes, _vortex_debris]:
 		if _tick_list(arr, dt):
 			dirty = true
 
@@ -581,15 +695,30 @@ func _draw() -> void:
 		draw_rect(Rect2(w - 10.0, 0.0, 10.0, h), edge_col)
 		draw_rect(Rect2(2.0, 2.0, w - 4.0, h - 4.0), gold_col, false, 2.5)
 
-	# 4. Impact flashes
+	# 3b. Thermal scorch decals (smooth radial gradient, zero banding)
+	for sc: Dictionary in _scorch_marks:
+		var frac: float = float(sc["t"]) / float(sc["dur"])
+		var alpha: float = (1.0 - frac) * (1.0 - frac)
+		var pos_sc: Vector2 = sc["pos"] as Vector2
+		var r_sc: float = float(sc["r"])
+		if _soft_glow_tex != null:
+			var sr: Rect2 = Rect2(pos_sc - Vector2(r_sc, r_sc * 0.42), Vector2(r_sc * 2.0, r_sc * 0.84))
+			draw_texture_rect(_soft_glow_tex, sr, false, Color(0.10, 0.04, 0.02, alpha * 0.62))
+			var er: Rect2 = Rect2(pos_sc - Vector2(r_sc * 0.65, r_sc * 0.26), Vector2(r_sc * 1.30, r_sc * 0.52))
+			draw_texture_rect(_soft_glow_tex, er, false, Color(1.85, 0.52, 0.12, alpha * 0.48))
+
+	# 4. Impact flashes (smooth radial core)
 	for fl: Dictionary in _flashes:
 		var frac: float = float(fl["t"]) / float(fl["dur"])
 		var alpha: float = 1.0 - frac
 		var pos: Vector2 = fl["pos"] as Vector2
 		var rad: float = float(fl["r"]) * (0.65 + frac * 0.85)
 		var col: Color = fl["color"] as Color
-		draw_circle(pos, rad, Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, alpha * 0.38))
-		draw_circle(pos, rad * 0.45, Color(1.9, 1.75, 1.45, alpha * 0.88))
+		if _soft_glow_tex != null:
+			draw_texture_rect(_soft_glow_tex, Rect2(pos - Vector2(rad, rad), Vector2(rad * 2.0, rad * 2.0)), false, Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, alpha * 0.52))
+		else:
+			draw_circle(pos, rad, Color(col.r * 1.5, col.g * 1.5, col.b * 1.5, alpha * 0.38))
+		draw_circle(pos, rad * 0.34, Color(1.95, 1.82, 1.55, alpha * 0.90))
 
 	# 5. Kinetic pierce rail needles
 	for nd: Dictionary in _needles:
@@ -610,23 +739,90 @@ func _draw() -> void:
 		draw_polyline(pts, Color(col.r * 1.6, col.g * 1.6, col.b * 1.6, alpha * 0.90), 6.0 * alpha, true)
 		draw_polyline(pts, Color(2.0, 1.95, 1.85, alpha), 2.5 * alpha, true)
 
-	# 7. Gravity implosion rings & crushing void bars
+	# 7. Gravity implosion vortex + orbiting star-track debris
 	for imp: Dictionary in _implosions:
 		var frac: float = float(imp["t"]) / float(imp["dur"])
 		var pos: Vector2 = imp["pos"] as Vector2
 		var mr: float = float(imp["max_r"])
 		var alpha: float = 1.0 - frac * frac
-		if frac < 0.55:
-			var shrink: float = 1.0 - (frac / 0.55)
+		if _soft_glow_tex != null:
+			var vr: float = mr * (1.15 - frac * 0.45)
+			draw_texture_rect(_soft_glow_tex, Rect2(pos - Vector2(vr, vr), Vector2(vr * 2.0, vr * 2.0)), false, Color(0.46, 0.22, 0.92, alpha * 0.48))
+		if frac < 0.58:
+			var shrink: float = 1.0 - (frac / 0.58)
 			var rr: float = lerpf(14.0, mr, shrink * shrink)
-			draw_circle(pos, rr * 0.55, Color(0.10, 0.02, 0.18, 0.52 * alpha))
-			draw_arc(pos, rr, 0.0, TAU, 32, Color(1.25, 0.62, 1.95, 0.90 * alpha), 5.0, true)
+			draw_circle(pos, rr * 0.48, Color(0.06, 0.02, 0.14, 0.68 * alpha))
+			draw_arc(pos, rr, 0.0, TAU, 36, Color(0.95, 0.58, 1.95, 0.92 * alpha), 4.6, true)
+			draw_arc(pos, rr * 0.72, frac * 9.0, frac * 9.0 + PI * 1.3, 24, Color(1.45, 1.05, 2.0, 0.86 * alpha), 2.8, true)
 		else:
-			var snap_t: float = (frac - 0.55) / 0.45
+			var snap_t: float = (frac - 0.58) / 0.42
 			var bar_h: float = mr * (1.5 + snap_t * 0.4)
 			var bar_w: float = maxf(2.0, (24.0 if bool(imp["heavy"]) else 16.0) * (1.0 - snap_t))
 			draw_rect(Rect2(pos.x - bar_w * 0.5, pos.y - bar_h * 0.6, bar_w, bar_h * 1.2), Color(1.55, 0.88, 2.0, alpha * 0.88))
-			draw_arc(pos, mr * (0.4 + snap_t * 0.85), 0.0, TAU, 32, Color(1.2, 0.55, 1.9, alpha * 0.78), 3.5 * (1.0 - snap_t), true)
+			draw_arc(pos, mr * (0.38 + snap_t * 0.90), 0.0, TAU, 36, Color(1.15, 0.55, 1.95, alpha * 0.82), 3.6 * (1.0 - snap_t), true)
+
+	for vd: Dictionary in _vortex_debris:
+		var frac: float = float(vd["t"]) / float(vd["dur"])
+		var alpha: float = (1.0 - frac * frac)
+		var c_vd: Vector2 = vd["center"] as Vector2
+		var ang: float = float(vd["angle"]) + float(vd["v_ang"]) * float(vd["t"])
+		var rr_vd: float = float(vd["r0"]) * (1.0 - frac * 0.88)
+		var p_now: Vector2 = c_vd + Vector2(cos(ang) * rr_vd, sin(ang) * rr_vd * 0.78)
+		var p_prev: Vector2 = c_vd + Vector2(cos(ang - 0.35) * (rr_vd + 8.0), sin(ang - 0.35) * (rr_vd + 8.0) * 0.78)
+		var col_vd: Color = vd["color"] as Color
+		draw_line(p_prev, p_now, Color(col_vd.r, col_vd.g, col_vd.b, alpha * 0.88), float(vd["sz"]) * 0.65, true)
+		draw_circle(p_now, float(vd["sz"]) * 0.42, Color(1.9, 1.75, 2.0, alpha))
+
+	# 7b. Hexagonal honeycomb shield ripple (cool-cyan energy lattice)
+	for hr: Dictionary in _hex_ripples:
+		var frac: float = float(hr["t"]) / float(hr["dur"])
+		var alpha: float = (1.0 - frac) * (1.0 - frac * 0.35)
+		var pos_h: Vector2 = hr["pos"] as Vector2
+		var col_h: Color = hr["color"] as Color
+		var is_brk: bool = bool(hr["is_break"])
+		var cell_r: float = lerpf(15.0, 26.0 if is_brk else 21.0, frac)
+		var spread_k: float = 1.0 + (frac * 0.65 if is_brk else frac * 0.22)
+		var offsets: Array[Vector2] = [
+			Vector2.ZERO,
+			Vector2(cell_r * 1.65, 0.0), Vector2(-cell_r * 1.65, 0.0),
+			Vector2(cell_r * 0.82, -cell_r * 1.42), Vector2(-cell_r * 0.82, -cell_r * 1.42),
+			Vector2(cell_r * 0.82, cell_r * 1.42), Vector2(-cell_r * 0.82, cell_r * 1.42),
+		]
+		for off_v: Vector2 in offsets:
+			var hc: Vector2 = pos_h + off_v * spread_k
+			var hpts: PackedVector2Array = PackedVector2Array()
+			for hi: int in range(7):
+				var ha: float = float(hi % 6) * TAU / 6.0 + PI / 6.0
+				hpts.append(hc + Vector2(cos(ha) * cell_r * 0.82, sin(ha) * cell_r * 0.82))
+			draw_colored_polygon(hpts.slice(0, 6), Color(col_h.r, col_h.g, col_h.b, alpha * 0.14))
+			draw_polyline(hpts, Color(col_h.r * 1.35, col_h.g * 1.35, col_h.b * 1.35, alpha * 0.86), 2.0 if not is_brk else 1.6, true)
+
+	# 7c. Razor cross-slash flash for weak-point & critical hits
+	for cs: Dictionary in _cross_slashes:
+		var frac: float = float(cs["t"]) / float(cs["dur"])
+		var ease_c: float = 1.0 - pow(1.0 - frac, 3.0)
+		var alpha: float = 1.0 - frac * frac
+		var pos_c: Vector2 = cs["pos"] as Vector2
+		var arm: float = float(cs["r"]) * (0.45 + 0.72 * ease_c)
+		var col_c: Color = cs["color"] as Color
+		var w_c: float = maxf(1.5, 12.0 * (1.0 - frac * 0.78))
+		for ang_c: float in [-0.68, 0.68]:
+			var dv: Vector2 = Vector2(cos(ang_c), sin(ang_c))
+			var pv: Vector2 = Vector2(-dv.y, dv.x)
+			var blade: PackedVector2Array = PackedVector2Array([
+				pos_c - dv * arm,
+				pos_c + pv * w_c,
+				pos_c + dv * arm,
+				pos_c - pv * w_c,
+			])
+			draw_colored_polygon(blade, Color(col_c.r, col_c.g, col_c.b, alpha * 0.88))
+			var core: PackedVector2Array = PackedVector2Array([
+				pos_c - dv * arm * 0.82,
+				pos_c + pv * (w_c * 0.36),
+				pos_c + dv * arm * 0.82,
+				pos_c - pv * (w_c * 0.36),
+			])
+			draw_colored_polygon(core, Color(2.0, 1.98, 1.90, alpha))
 
 	# 8. Hades tapered crescent slash arcs
 	for sl: Dictionary in _slashes:

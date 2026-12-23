@@ -14,6 +14,7 @@ var _plasma_rect: ColorRect = null
 var _plasma_mat: ShaderMaterial = null
 var _bezel_rect: TextureRect = null
 var _val_lbl: Label = null
+var _sub_icon: TextureRect = null
 var _sub_lbl: Label = null
 
 
@@ -65,6 +66,21 @@ func _build() -> void:
 	_val_lbl.add_theme_constant_override("outline_size", 5)
 	vb.add_child(_val_lbl)
 
+	var sub_hb: HBoxContainer = HBoxContainer.new()
+	sub_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	sub_hb.add_theme_constant_override("separation", 2)
+	vb.add_child(sub_hb)
+
+	_sub_icon = TextureRect.new()
+	_sub_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sub_icon.custom_minimum_size = Vector2(14.0, 14.0)
+	_sub_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sub_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_sub_icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_sub_icon.texture = ArtRegistry.get_icon_texture("stat_ep")
+	sub_hb.add_child(_sub_icon)
+
 	_sub_lbl = Label.new()
 	_sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sub_lbl.text = "EP"
@@ -73,7 +89,7 @@ func _build() -> void:
 	_sub_lbl.add_theme_color_override("font_color", UiTheme.COL_GOLD)
 	_sub_lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
 	_sub_lbl.add_theme_constant_override("outline_size", 3)
-	vb.add_child(_sub_lbl)
+	sub_hb.add_child(_sub_lbl)
 
 
 func _ready() -> void:
@@ -84,6 +100,8 @@ func refresh_bezel() -> void:
 	if _bezel_rect != null:
 		var tex: Texture2D = ArtRegistry.get_hud_texture("hud_ep_reactor")
 		_bezel_rect.texture = tex
+	if _sub_icon != null:
+		_sub_icon.texture = ArtRegistry.get_icon_texture("stat_ep")
 
 
 func update_state(ep: int, ep_max: int, element: String, in_overdrive: bool, capacitor_ep: int, capacitor_turns: int) -> void:

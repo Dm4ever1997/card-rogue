@@ -358,6 +358,63 @@ static func phase_bonus_cn(bonus_id: String) -> String:
 			return "无"
 
 
+static func status_cn(status_key: String, info: Dictionary = {}) -> String:
+	var val: int = int(info.get("value", 0))
+	var turns: int = int(info.get("turns", 0))
+	var t_suf: String = (" %dT" % turns) if turns > 0 else ""
+	match status_key:
+		"emp_vuln":
+			var pct: int = val if val > 0 else 20
+			return "干扰易伤+%d%%%s" % [pct, t_suf]
+		"burn_mult_turn":
+			var bpct: int = val if val > 0 else 50
+			return "灼烧增幅+%d%%%s" % [bpct, t_suf]
+		"next_thermal_extra_turn":
+			var ex: int = val if val > 0 else 1
+			return "热能延燃+%dT%s" % [ex, t_suf]
+		"anchor_self":
+			return "稳态锚定%s" % t_suf
+		"burn":
+			return ("点燃%d%s" % [val, t_suf]) if val > 0 else ("点燃%s" % t_suf)
+		"weaken":
+			return "虚弱-30%%%s" % t_suf
+		"collapse":
+			return ("坍缩×%d" % maxi(1, val)) + t_suf
+		"dodge":
+			return "闪避%d" % maxi(1, val)
+		"overload":
+			return "过载"
+		"overdrive":
+			return "失控狂暴"
+		_:
+			return "状态增益%s" % t_suf
+
+
+static func status_icon_id(status_key: String) -> String:
+	match status_key:
+		"emp_vuln", "emp", "emp_field":
+			return "stat_emp"
+		"burn", "burn_mult_turn", "next_thermal_extra_turn":
+			return "stat_burn"
+		"anchor_self", "resist":
+			return "stat_resist"
+		"weaken", "weak":
+			return "stat_weak"
+		"dodge":
+			return "stat_dodge"
+		"overload", "overdrive":
+			return "stat_overload"
+		"collapse":
+			return "tile_gravity_well"
+		"shield":
+			return "stat_shield"
+		"ep":
+			return "stat_ep"
+		"hp":
+			return "stat_hp"
+	return "stat_resist"
+
+
 static func summon_cn(summon_id: String) -> String:
 	match summon_id:
 		"ember_furnace":

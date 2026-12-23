@@ -20,16 +20,21 @@ const COL_CRT_BG: Color = Color("#061411")
 const COL_CRT_TEXT: Color = Color("#5CE6A0")
 const COL_CRT_BORDER: Color = Color("#2FA676")
 
-# Optional Wave 2 map icon & branding slots (auto-upgraded when PNG assets exist; graceful vector fallback otherwise)
+# Wave 2 commercial map icons (128x128 RGBA with mipmaps)
 const MAP_ICON_PATHS: Dictionary = {
-	"player": "icons/map/map_icon_player.png",
-	"objective": "icons/map/map_icon_objective.png",
-	"portal_open": "icons/map/map_icon_portal_open.png",
-	"portal_locked": "icons/map/map_icon_portal_locked.png",
-	"clue": "icons/map/map_icon_clue.png",
-	"puzzle": "icons/map/map_icon_puzzle.png",
-	"battle_optional": "icons/map/map_icon_battle.png",
-	"shop": "icons/map/map_icon_shop.png",
+	"player": "res://assets/icons/map_player.png",
+	"objective": "res://assets/icons/map_quest.png",
+	"quest": "res://assets/icons/map_quest.png",
+	"portal_open": "res://assets/icons/map_door.png",
+	"portal_locked": "res://assets/icons/map_door.png",
+	"door": "res://assets/icons/map_door.png",
+	"elevator": "res://assets/icons/map_elevator.png",
+	"k7": "res://assets/icons/map_k7.png",
+	"clue": "res://assets/icons/map_clue.png",
+	"puzzle": "res://assets/icons/map_clue.png",
+	"battle_optional": "res://assets/icons/map_battle.png",
+	"battle": "res://assets/icons/map_battle.png",
+	"shop": "res://assets/icons/map_shop.png",
 }
 
 static var _tex_cache: Dictionary[String, Texture2D] = {}
@@ -54,7 +59,7 @@ static func load_map_icon(slot_key: String) -> Texture2D:
 static func load_branding(file_name: String) -> Texture2D:
 	if file_name == "":
 		return null
-	return load_tex_optional("branding/" + file_name)
+	return load_tex_optional("res://assets/branding/" + file_name)
 
 
 static func load_tex(rel_path: String) -> Texture2D:

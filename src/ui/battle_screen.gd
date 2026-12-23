@@ -86,10 +86,12 @@ var _last_player_hp: int = -1
 # Top unit info bar (y 58..166): the single always-on HP / intent source for every unit
 var _ui_player_panel: PanelContainer = null
 var _ui_player_avatar: TextureRect = null
+var _ui_player_elem_icon: TextureRect = null
 var _ui_player_name: Label = null
 var _ui_player_hp_bar: ProgressBar = null
 var _ui_player_hp_lbl: Label = null
 var _ui_player_stats_lbl: Label = null
+var _ui_player_status_icons: HBoxContainer = null
 var _ui_player_status_lbl: Label = null
 var _ui_enemy_panel: PanelContainer = null
 var _ui_enemy_rows: VBoxContainer = null
@@ -361,10 +363,15 @@ func _build_player_strip() -> HBoxContainer:
 	_meta_lbl.clip_text = true
 	r1.add_child(_meta_lbl)
 
-	# Sleek Vitality HP Bar with forged border & crisp numerals
+	# Sleek Vitality HP Bar with commercial stat_hp icon, forged border & crisp numerals
+	var hp_row: HBoxContainer = HBoxContainer.new()
+	hp_row.add_theme_constant_override("separation", 4)
+	vb.add_child(hp_row)
+	var hp_icon: TextureRect = _make_icon_rect(16.0, "stat_hp")
+	hp_row.add_child(hp_icon)
 	var hp_wrap: Control = Control.new()
-	hp_wrap.custom_minimum_size = Vector2(224.0, 14.0)
-	vb.add_child(hp_wrap)
+	hp_wrap.custom_minimum_size = Vector2(204.0, 14.0)
+	hp_row.add_child(hp_wrap)
 	_hp_bar = ProgressBar.new()
 	_hp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hp_bar.show_percentage = false
@@ -379,18 +386,22 @@ func _build_player_strip() -> HBoxContainer:
 	_hp_lbl.add_theme_constant_override("outline_size", 3)
 	hp_wrap.add_child(_hp_lbl)
 
-	# Heater Shield Crest badge (compact vector drawn shield!)
+	# Heater Shield Crest badge (commercial mipmapped stat_shield.png!)
 	_shield_chip = Control.new()
-	_shield_chip.custom_minimum_size = Vector2(30.0, 34.0)
+	_shield_chip.custom_minimum_size = Vector2(32.0, 34.0)
 	_shield_chip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_shield_chip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shield_chip.draw.connect(func() -> void:
 		var sc: Vector2 = _shield_chip.size * 0.5
-		var pts: PackedVector2Array = PackedVector2Array([
-			sc + Vector2(0.0, -13.0), sc + Vector2(11.0, -8.0), sc + Vector2(9.5, 4.0),
-			sc + Vector2(0.0, 13.5), sc + Vector2(-9.5, 4.0), sc + Vector2(-11.0, -8.0),
-		])
-		_shield_chip.draw_colored_polygon(pts, Color("#1D4E89"))
-		_shield_chip.draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[4], pts[5], pts[0]]), Color("#93C5FD"), 1.6, true)
+		var sh_tex: Texture2D = ArtRegistry.get_icon_texture("stat_shield")
+		if sh_tex != null:
+			_shield_chip.draw_texture_rect(sh_tex, Rect2(sc - Vector2(14.0, 14.0), Vector2(28.0, 28.0)), false)
+		else:
+			var pts: PackedVector2Array = PackedVector2Array([
+				sc + Vector2(0.0, -13.0), sc + Vector2(11.0, -8.0), sc + Vector2(9.5, 4.0),
+				sc + Vector2(0.0, 13.5), sc + Vector2(-9.5, 4.0), sc + Vector2(-11.0, -8.0),
+			])
+			_shield_chip.draw_colored_polygon(pts, Color("#1D4E89"))
 	)
 	_shield_num_lbl = _make_hud_lbl("0", 9, Color("#FFFFFF"))
 	_shield_num_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -642,12 +653,13 @@ func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect
 	if title == "" or _dragging_card_id != -1:
 		_tooltip_panel.visible = false
 		return
-	var tw: float = 256.0 if body != "" else clampf(float(title.length()) * 13.0 + 36.0, 128.0, 228.0)
+	var tw: float = 264.0 if body != "" else clampf(float(title.length()) * 13.0 + 36.0, 128.0, 228.0)
 	var inner_w: float = maxf(96.0, tw - 24.0)
 	var title_h: float = maxf(18.0, _measure_tooltip_text_h(title, inner_w, 12))
-	var body_h: float = (_measure_tooltip_text_h(body, inner_w, 11) + 6.0) if body != "" else 0.0
-	var content_h: float = clampf(title_h + (3.0 + body_h if body != "" else 0.0), 18.0, 272.0)
-	var th: float = clampf(content_h + 20.0, 36.0, 296.0)
+	# Extra +16px bottom safety margin prevents 2-line attack-range rows from ever clipping!
+	var body_h: float = (_measure_tooltip_text_h(body, inner_w, 11) + 22.0) if body != "" else 0.0
+	var content_h: float = clampf(title_h + (4.0 + body_h if body != "" else 0.0), 18.0, 290.0)
+	var th: float = clampf(content_h + 24.0, 38.0, 314.0)
 
 	_tooltip_title.text = title
 	_tooltip_title.add_theme_color_override("font_color", accent)
@@ -2073,6 +2085,19 @@ func _info_panel_style() -> StyleBoxFlat:
 	return sb
 
 
+func _make_icon_rect(side: float, icon_id: String = "") -> TextureRect:
+	var ir: TextureRect = TextureRect.new()
+	ir.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ir.custom_minimum_size = Vector2(side, side)
+	ir.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ir.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ir.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ir.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if icon_id != "":
+		ir.texture = ArtRegistry.get_icon_texture(icon_id)
+	return ir
+
+
 func _make_avatar_rect(side: float) -> TextureRect:
 	var avatar_rect: TextureRect = TextureRect.new()
 	avatar_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2135,10 +2160,17 @@ func _build_unit_info_bar() -> void:
 	pvb.alignment = BoxContainer.ALIGNMENT_CENTER
 	pvb.add_theme_constant_override("separation", 2)
 	phb.add_child(pvb)
+	var pname_hb: HBoxContainer = HBoxContainer.new()
+	pname_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pname_hb.add_theme_constant_override("separation", 4)
+	pvb.add_child(pname_hb)
+	_ui_player_elem_icon = _make_icon_rect(18.0, "elem_kinetic")
+	pname_hb.add_child(_ui_player_elem_icon)
 	_ui_player_name = _make_hud_lbl("417", 13, UiTheme.COL_GOLD)
 	_ui_player_name.clip_text = true
+	_ui_player_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ui_player_name.custom_minimum_size = Vector2(60.0, 0.0)
-	pvb.add_child(_ui_player_name)
+	pname_hb.add_child(_ui_player_name)
 	var hp_parts: Array = _make_info_hp_bar(120.0, 14.0, Color("#2EA075"))
 	pvb.add_child(hp_parts[0] as Control)
 	_ui_player_hp_bar = hp_parts[1] as ProgressBar
@@ -2147,10 +2179,19 @@ func _build_unit_info_bar() -> void:
 	_ui_player_stats_lbl.clip_text = true
 	_ui_player_stats_lbl.custom_minimum_size = Vector2(60.0, 0.0)
 	pvb.add_child(_ui_player_stats_lbl)
+	var st_row: HBoxContainer = HBoxContainer.new()
+	st_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	st_row.add_theme_constant_override("separation", 4)
+	pvb.add_child(st_row)
+	_ui_player_status_icons = HBoxContainer.new()
+	_ui_player_status_icons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_player_status_icons.add_theme_constant_override("separation", 2)
+	st_row.add_child(_ui_player_status_icons)
 	_ui_player_status_lbl = _make_hud_lbl("", 10, UiTheme.COL_MUTED)
+	_ui_player_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_ui_player_status_lbl.clip_text = true
-	_ui_player_status_lbl.custom_minimum_size = Vector2(60.0, 0.0)
-	pvb.add_child(_ui_player_status_lbl)
+	_ui_player_status_lbl.custom_minimum_size = Vector2(40.0, 0.0)
+	st_row.add_child(_ui_player_status_lbl)
 
 	# Right: enemy roster (one row per enemy)
 	_ui_enemy_panel = PanelContainer.new()
@@ -2180,6 +2221,8 @@ func _refresh_unit_info_bar() -> void:
 	var core: Dictionary = gd.get_starter_core(st.starter_core_id)
 	var el_col: Color = UiTheme.element_color(st.current_element)
 	_ui_player_avatar.texture = ArtRegistry.get_unit_avatar("player", "417")
+	if _ui_player_elem_icon != null:
+		_ui_player_elem_icon.texture = ArtRegistry.get_element_icon(st.current_element)
 	_ui_player_name.text = "417 · %s" % str(core.get("name", st.starter_core_id))
 	_ui_player_name.add_theme_color_override("font_color", el_col.lerp(UiTheme.COL_GOLD, 0.45))
 	_ui_player_hp_bar.max_value = float(maxi(1, st.player_max_hp))
@@ -2193,18 +2236,31 @@ func _refresh_unit_info_bar() -> void:
 		st.tile_x(st.player_tile), pyy, row_n[pyy],
 	]
 	var parts: Array[String] = ["%s相" % UiTheme.element_cn(st.current_element)]
+	var icon_ids: Array[String] = []
+	if st.player_shield > 0:
+		icon_ids.append("stat_shield")
+	if st.player_dodge > 0:
+		icon_ids.append("stat_dodge")
 	if st.active_phase_bonus != "":
 		parts.append("相变:%s" % UiTheme.phase_bonus_cn(st.active_phase_bonus))
 	if st.element_lock_turns > 0:
 		parts.append("元素锁定%dT" % st.element_lock_turns)
 	if st.in_overdrive:
 		parts.append("失控狂暴")
+		icon_ids.append("stat_overload")
 	for sk: Variant in st.player_statuses.keys():
 		var sk_s: String = str(sk)
-		if sk_s == "emp_vuln":
-			parts.append("干扰易伤+20%")
-		else:
-			parts.append("%s%dT" % [sk_s, int((st.player_statuses[sk] as Dictionary).get("turns", 0))])
+		var sdict: Dictionary = st.player_statuses[sk] as Dictionary
+		parts.append(UiTheme.status_cn(sk_s, sdict))
+		var ic_id: String = UiTheme.status_icon_id(sk_s)
+		if ic_id != "" and not icon_ids.has(ic_id):
+			icon_ids.append(ic_id)
+	if _ui_player_status_icons != null:
+		for ch_ic: Node in _ui_player_status_icons.get_children():
+			_ui_player_status_icons.remove_child(ch_ic)
+			ch_ic.queue_free()
+		for ic_i: int in range(mini(icon_ids.size(), 5)):
+			_ui_player_status_icons.add_child(_make_icon_rect(15.0, icon_ids[ic_i]))
 	_ui_player_status_lbl.text = " · ".join(parts)
 
 	# Enemy rows (rebuilt each refresh; at most 3 fit the 108 px band)
@@ -2248,17 +2304,28 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 	var weak: String = str(e.get("weak", ""))
 	var resist: String = str(e.get("resist", ""))
 	if weak != "":
+		l1.add_child(_make_icon_rect(14.0, "stat_weak"))
 		wr.append("弱%s" % UiTheme.element_cn(weak).left(1))
 	if resist != "":
+		l1.add_child(_make_icon_rect(14.0, "stat_resist"))
 		wr.append("抗%s" % UiTheme.element_cn(resist).left(1))
 	var wr_lbl: Label = _make_hud_lbl(" ".join(wr), 10, UiTheme.element_color(weak) if weak != "" else UiTheme.COL_MUTED)
 	l1.add_child(wr_lbl)
+	var e_sts: Dictionary = e.get("statuses", {}) as Dictionary
+	if e_sts.has("burn"):
+		l1.add_child(_make_icon_rect(14.0, "stat_burn"))
+	if e_sts.has("weaken"):
+		l1.add_child(_make_icon_rect(14.0, "stat_weak"))
+	var intent_kind: String = _enemy_intent_kind(st, e)
+	var intent_icon: TextureRect = _make_icon_rect(16.0)
+	intent_icon.texture = ArtRegistry.get_intent_icon(intent_kind)
 	var intent_lbl: Label = _make_hud_lbl(_enemy_intent_text(st, e), 10, Color("#FCA5A5"))
 	intent_lbl.clip_text = true
 	intent_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	intent_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	intent_lbl.custom_minimum_size = Vector2(40.0, 0.0)
 	l1.add_child(intent_lbl)
+	l1.add_child(intent_icon)
 
 	var hp_parts: Array = _make_info_hp_bar(100.0, 11.0, UiTheme.COL_DANGER)
 	vb.add_child(hp_parts[0] as Control)
@@ -2270,6 +2337,26 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 	hp_lbl.text = "%d / %d%s" % [int(e.get("hp", 0)), int(e.get("max_hp", 1)), ("  盾 %d" % sh) if sh > 0 else ""]
 	_ui_enemy_row_refs.append({ "uid": int(e.get("uid", -1)), "avatar": av, "name": name_lbl, "intent": intent_lbl, "hp": hp_lbl, "bar": bar })
 	return row
+
+
+func _enemy_intent_kind(_st: BattleState, e: Dictionary) -> String:
+	if bool(e.get("planned_pursuit", false)):
+		return "pursuit"
+	var edef: Dictionary = gd.get_enemy(str(e.get("enemy_id", "")))
+	var acts: Array = edef.get("actions", []) as Array
+	if acts.is_empty():
+		return "special"
+	var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+	var admg: int = int(roundf(float(act.get("damage", 0))))
+	var ash: int = int(roundf(float(act.get("self_shield", 0))))
+	var places_hazard: bool = (str(act.get("place_tile", "")) != "" or str(act.get("tile_id", "")) != "")
+	if admg > 0:
+		return "hazard" if (bool(act.get("friendly_fire", false)) or places_hazard) else "attack"
+	if ash > 0:
+		return "defend"
+	if places_hazard:
+		return "hazard"
+	return "special"
 
 
 func _enemy_intent_text(st: BattleState, e: Dictionary) -> String:

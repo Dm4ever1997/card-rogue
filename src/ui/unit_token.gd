@@ -219,7 +219,7 @@ func get_tooltip_data(state: BattleState) -> Dictionary:
 		var pxy: Vector2i = Vector2i(state.tile_x(state.player_tile), state.tile_y(state.player_tile))
 		var p_sts: Array[String] = []
 		for sk: Variant in state.player_statuses.keys():
-			p_sts.append("%s %dT" % [str(sk), int((state.player_statuses[sk] as Dictionary).get("turns", 0))])
+			p_sts.append(UiTheme.status_cn(str(sk), state.player_statuses[sk] as Dictionary))
 		return {
 			"title": "417 · %s" % UiTheme.element_cn(_element),
 			"color": UiTheme.element_color(_element),
@@ -320,10 +320,11 @@ func _build_overlays() -> void:
 		_mesh_view.material = _sprite_mat
 	add_child(_mesh_view)
 
-	# Overhead Slay-the-Spire diamond Intent Crest (custom drawn vector weapon/shield/skill icon!)
+	# Overhead Slay-the-Spire diamond Intent Crest (commercial mipmapped intent icon!)
 	_intent_crest = Control.new()
 	_intent_crest.name = "IntentCrest"
 	_intent_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_intent_crest.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_intent_crest.z_index = 2
 	_intent_crest.visible = false
 	_intent_crest.draw.connect(_draw_intent_crest)
@@ -383,6 +384,7 @@ func _build_overlays() -> void:
 	_shield_badge = Control.new()
 	_shield_badge.name = "ShieldBadge"
 	_shield_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_shield_badge.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_shield_badge.z_index = 2
 	_shield_badge.size = Vector2(28.0, 26.0)
 	_shield_badge.visible = false
@@ -391,6 +393,7 @@ func _build_overlays() -> void:
 
 	_status_strip = Control.new()
 	_status_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_strip.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_status_strip.draw.connect(_draw_status_gems)
 	_bot_panel.add_child(_status_strip)
 
@@ -580,28 +583,33 @@ func sync_enemy(state: BattleState, e: Dictionary) -> void:
 	var acts: Array = edef.get("actions", []) as Array
 	if not acts.is_empty():
 		if bool(e.get("planned_pursuit", false)):
-			_intent_kind = "skill"
+			_intent_kind = "pursuit"
 			_intent_value = "追%d" % int(e.get("planned_pursuit_steps", 1))
 			_intent_col = UiTheme.COL_GOLD
 		else:
 			var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
 			var admg: int = int(roundf(float(act.get("damage", 0))))
 			var ash: int = int(roundf(float(act.get("self_shield", 0))))
+			var places_hazard: bool = (str(act.get("place_tile", "")) != "" or str(act.get("tile_id", "")) != "")
 			if admg > 0:
 				admg = int(floor(float(admg * state.enemy_dmg_mult_pct) / 100.0))
 				if _weaken:
 					admg = int(floor(float(admg * 70) / 100.0))
 				if state.in_overdrive:
 					admg = int(floor(float(admg * 200) / 100.0))
-				_intent_kind = "attack_ff" if bool(act.get("friendly_fire", false)) else "attack"
+				_intent_kind = "hazard" if (bool(act.get("friendly_fire", false)) or places_hazard) else "attack"
 				_intent_value = str(admg)
 				_intent_col = Color("#FF5A52")
 			elif ash > 0:
-				_intent_kind = "shield"
+				_intent_kind = "defend"
 				_intent_value = "+%d" % ash
 				_intent_col = UiTheme.COL_KINETIC
+			elif places_hazard:
+				_intent_kind = "hazard"
+				_intent_value = str(act.get("name", "危")).left(2)
+				_intent_col = Color("#F59E0B")
 			else:
-				_intent_kind = "skill"
+				_intent_kind = "special"
 				_intent_value = str(act.get("name", "技")).left(2)
 				_intent_col = UiTheme.COL_GOLD
 		_intent_crest.visible = not hud_hidden
@@ -1001,32 +1009,12 @@ func _draw_intent_crest() -> void:
 	_intent_crest.draw_rect(bg_r, Color(0.08, 0.07, 0.10, 0.92))
 	_intent_crest.draw_rect(bg_r, _intent_col, false, 1.8)
 
-	# Left diamond emblem socket
 	var ic: Vector2 = Vector2(24.0, cy)
-	var dia: PackedVector2Array = PackedVector2Array([
-		ic + Vector2(0.0, -11.0), ic + Vector2(11.0, 0.0),
-		ic + Vector2(0.0, 11.0), ic + Vector2(-11.0, 0.0),
-	])
-	_intent_crest.draw_colored_polygon(dia, Color(0.14, 0.08, 0.09, 0.98))
-	_intent_crest.draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), _intent_col.lerp(UiTheme.COL_GOLD, 0.35), 1.6, true)
-
-	if _intent_kind == "attack" or _intent_kind == "attack_ff":
-		# Crisp gleaming sword icon
-		_intent_crest.draw_line(ic + Vector2(-5.0, 5.0), ic + Vector2(5.0, -5.0), Color("#FFF1EB"), 2.4, true)
-		_intent_crest.draw_line(ic + Vector2(-4.0, 1.0), ic + Vector2(-1.0, 4.0), UiTheme.COL_GOLD, 2.0, true)
-		if _intent_kind == "attack_ff":
-			# Small amber friendly-fire hazard pip
-			_intent_crest.draw_circle(Vector2(bg_r.end.x - 4.0, bg_r.position.y + 4.0), 3.2, Color("#F59E0B"))
-	elif _intent_kind == "shield":
-		_intent_crest.draw_colored_polygon(PackedVector2Array([
-			ic + Vector2(0.0, -6.0), ic + Vector2(5.5, -3.5), ic + Vector2(4.5, 2.5),
-			ic + Vector2(0.0, 6.5), ic + Vector2(-4.5, 2.5), ic + Vector2(-5.5, -3.5),
-		]), Color("#68B5E8"))
+	var intent_tex: Texture2D = ArtRegistry.get_intent_icon(_intent_kind)
+	if intent_tex != null:
+		_intent_crest.draw_texture_rect(intent_tex, Rect2(ic - Vector2(11.5, 11.5), Vector2(23.0, 23.0)), false)
 	else:
-		_intent_crest.draw_colored_polygon(PackedVector2Array([
-			ic + Vector2(1.0, -6.5), ic + Vector2(-4.0, 1.0), ic + Vector2(0.0, 1.0),
-			ic + Vector2(-1.5, 6.5), ic + Vector2(4.5, -1.0), ic + Vector2(0.5, -1.0),
-		]), UiTheme.COL_GOLD)
+		_intent_crest.draw_circle(ic, 8.0, _intent_col)
 
 	var font: Font = UiTheme.get_ui_font()
 	if font != null:
@@ -1051,12 +1039,16 @@ func _draw_shield_badge() -> void:
 	if _shield_badge == null or _shield <= 0:
 		return
 	var sc: Vector2 = _shield_badge.size * 0.5
-	var sh_pts: PackedVector2Array = PackedVector2Array([
-		sc + Vector2(0.0, -11.5), sc + Vector2(11.5, -7.0), sc + Vector2(10.0, 3.5),
-		sc + Vector2(0.0, 12.0), sc + Vector2(-10.0, 3.5), sc + Vector2(-11.5, -7.0),
-	])
-	_shield_badge.draw_colored_polygon(sh_pts, Color("#1D4E89"))
-	_shield_badge.draw_polyline(PackedVector2Array([sh_pts[0], sh_pts[1], sh_pts[2], sh_pts[3], sh_pts[4], sh_pts[5], sh_pts[0]]), Color("#93C5FD"), 1.6, true)
+	var sh_tex: Texture2D = ArtRegistry.get_icon_texture("stat_shield")
+	if sh_tex != null:
+		_shield_badge.draw_texture_rect(sh_tex, Rect2(sc - Vector2(13.0, 13.0), Vector2(26.0, 26.0)), false)
+	else:
+		var sh_pts: PackedVector2Array = PackedVector2Array([
+			sc + Vector2(0.0, -11.5), sc + Vector2(11.5, -7.0), sc + Vector2(10.0, 3.5),
+			sc + Vector2(0.0, 12.0), sc + Vector2(-10.0, 3.5), sc + Vector2(-11.5, -7.0),
+		])
+		_shield_badge.draw_colored_polygon(sh_pts, Color("#1D4E89"))
+		_shield_badge.draw_polyline(PackedVector2Array([sh_pts[0], sh_pts[1], sh_pts[2], sh_pts[3], sh_pts[4], sh_pts[5], sh_pts[0]]), Color("#93C5FD"), 1.6, true)
 	var font: Font = UiTheme.get_ui_font()
 	if font != null:
 		var stxt: String = str(_shield) if _shield < 1000 else ("%.1fk" % (float(_shield) / 1000.0))
@@ -1069,38 +1061,45 @@ func _draw_status_gems() -> void:
 	var cx: float = _status_strip.size.x * 0.5
 	var badges: Array[Dictionary] = []
 	if entity_kind == "player":
-		badges.append({ "txt": UiTheme.element_cn(_element), "col": UiTheme.element_color(_element) })
+		badges.append({ "txt": UiTheme.element_cn(_element), "col": UiTheme.element_color(_element), "icon": "elem_" + _element })
 		if _dodge > 0:
-			badges.append({ "txt": "闪%d" % _dodge, "col": Color("#6EE7B7") })
+			badges.append({ "txt": "闪%d" % _dodge, "col": Color("#6EE7B7"), "icon": "stat_dodge" })
 		if _in_overdrive:
-			badges.append({ "txt": "狂暴", "col": UiTheme.COL_OVERDRIVE })
+			badges.append({ "txt": "狂暴", "col": UiTheme.COL_OVERDRIVE, "icon": "stat_overload" })
 	elif entity_kind == "enemy":
 		if _weak_el != "":
-			badges.append({ "txt": "弱%s" % UiTheme.element_cn(_weak_el).left(1), "col": UiTheme.element_color(_weak_el) })
+			badges.append({ "txt": "弱%s" % UiTheme.element_cn(_weak_el).left(1), "col": UiTheme.element_color(_weak_el), "icon": "stat_weak" })
 		if _resist_el != "":
-			badges.append({ "txt": "抗%s" % UiTheme.element_cn(_resist_el).left(1), "col": Color("#94A3B8") })
+			badges.append({ "txt": "抗%s" % UiTheme.element_cn(_resist_el).left(1), "col": Color("#94A3B8"), "icon": "stat_resist" })
 		if _burn_turns > 0:
-			badges.append({ "txt": "燃%d" % _burn_val, "col": UiTheme.COL_THERMAL })
+			badges.append({ "txt": "燃%d" % _burn_val, "col": UiTheme.COL_THERMAL, "icon": "stat_burn" })
 		if _weaken:
-			badges.append({ "txt": "虚", "col": Color("#FCD34D") })
+			badges.append({ "txt": "虚", "col": Color("#FCD34D"), "icon": "stat_weak" })
 		if _collapse_stacks > 0:
-			badges.append({ "txt": "坍%d" % _collapse_stacks, "col": UiTheme.COL_GRAVITY })
+			badges.append({ "txt": "坍%d" % _collapse_stacks, "col": UiTheme.COL_GRAVITY, "icon": "tile_gravity_well" })
 	else:
-		badges.append({ "txt": "爆燃" if unit_def_id == "barrel" else "障壁", "col": UiTheme.COL_GOLD })
+		badges.append({ "txt": "爆燃" if unit_def_id == "barrel" else "障壁", "col": UiTheme.COL_GOLD, "icon": "stat_burn" if unit_def_id == "barrel" else "stat_shield" })
 
 	var font: Font = UiTheme.get_ui_font()
-	var chip_w: float = 34.0
+	var chip_w: float = 42.0
 	var gap: float = 4.0
 	var total_w: float = float(badges.size()) * chip_w + float(maxi(0, badges.size() - 1)) * gap
 	var x0: float = cx - total_w * 0.5
 	for i: int in range(badges.size()):
 		var b: Dictionary = badges[i]
 		var col: Color = b["col"] as Color
-		var rr: Rect2 = Rect2(x0 + float(i) * (chip_w + gap), 1.0, chip_w, 13.0)
+		var rr: Rect2 = Rect2(x0 + float(i) * (chip_w + gap), 1.0, chip_w, 14.0)
 		_status_strip.draw_rect(rr, Color(0.06, 0.08, 0.12, 0.88))
 		_status_strip.draw_rect(rr, Color(col.r, col.g, col.b, 0.82), false, 1.0)
+		var b_tex: Texture2D = ArtRegistry.get_icon_texture(str(b.get("icon", "")))
+		var text_x: float = rr.position.x
+		var text_w: float = chip_w
+		if b_tex != null:
+			_status_strip.draw_texture_rect(b_tex, Rect2(rr.position.x + 2.0, rr.position.y + 1.0, 12.0, 12.0), false)
+			text_x += 14.0
+			text_w -= 14.0
 		if font != null:
-			_status_strip.draw_string(font, Vector2(rr.position.x, rr.position.y + 10.0), str(b["txt"]), HORIZONTAL_ALIGNMENT_CENTER, chip_w, 8, col.lerp(Color.WHITE, 0.25))
+			_status_strip.draw_string(font, Vector2(text_x, rr.position.y + 10.5), str(b["txt"]), HORIZONTAL_ALIGNMENT_CENTER, text_w, 8, col.lerp(Color.WHITE, 0.25))
 
 
 func _draw() -> void:
