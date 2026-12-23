@@ -15,6 +15,7 @@ var _supplies_box: HBoxContainer = null
 
 var _interact_pill: PanelContainer = null
 var _interact_lbl: Label = null
+var _bottom_right_bar: HBoxContainer = null
 var _toast_pill: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
@@ -173,30 +174,30 @@ func _build_hud() -> void:
 	_interact_pill.add_child(_interact_lbl)
 
 	# Bottom-right: Quick buttons [Tab] Clue Board & [Esc] Menu
-	var br_hb: HBoxContainer = HBoxContainer.new()
-	br_hb.anchor_left = 1.0
-	br_hb.anchor_right = 1.0
-	br_hb.anchor_top = 1.0
-	br_hb.anchor_bottom = 1.0
-	br_hb.offset_left = -270.0
-	br_hb.offset_right = -18.0
-	br_hb.offset_top = -58.0
-	br_hb.offset_bottom = -18.0
-	br_hb.alignment = BoxContainer.ALIGNMENT_END
-	br_hb.add_theme_constant_override("separation", 10)
-	add_child(br_hb)
+	_bottom_right_bar = HBoxContainer.new()
+	_bottom_right_bar.anchor_left = 1.0
+	_bottom_right_bar.anchor_right = 1.0
+	_bottom_right_bar.anchor_top = 1.0
+	_bottom_right_bar.anchor_bottom = 1.0
+	_bottom_right_bar.offset_left = -270.0
+	_bottom_right_bar.offset_right = -18.0
+	_bottom_right_bar.offset_top = -58.0
+	_bottom_right_bar.offset_bottom = -18.0
+	_bottom_right_bar.alignment = BoxContainer.ALIGNMENT_END
+	_bottom_right_bar.add_theme_constant_override("separation", 10)
+	add_child(_bottom_right_bar)
 
 	var clue_btn: Button = Button.new()
 	clue_btn.text = "[Tab] 线索板"
 	clue_btn.focus_mode = Control.FOCUS_NONE
 	clue_btn.pressed.connect(func() -> void: clue_board_requested.emit())
-	br_hb.add_child(clue_btn)
+	_bottom_right_bar.add_child(clue_btn)
 
 	var esc_btn: Button = Button.new()
 	esc_btn.text = "[Esc] 菜单"
 	esc_btn.focus_mode = Control.FOCUS_NONE
 	esc_btn.pressed.connect(func() -> void: pause_menu_requested.emit())
-	br_hb.add_child(esc_btn)
+	_bottom_right_bar.add_child(esc_btn)
 
 	# Non-blocking Toast notification (bottom-left)
 	_toast_pill = PanelContainer.new()
@@ -289,6 +290,13 @@ func sync_state(p_state: PrologueStateManager, area_name: String, objective_text
 		_clue_lbl.text = "线索 %d/%d" % [int(prog.get("total_found", 0)), int(prog.get("total", 12))]
 
 
+func set_explore_controls_visible(vis: bool) -> void:
+	if _bottom_right_bar != null:
+		_bottom_right_bar.visible = vis
+	if not vis and _interact_pill != null:
+		_interact_pill.visible = false
+
+
 func set_interact_prompt(prompt_text: String) -> void:
 	if _interact_pill == null or _interact_lbl == null:
 		return
@@ -352,9 +360,9 @@ func _draw_objective_arrow() -> void:
 	var sz: Vector2 = _arrow_layer.size
 	var center: Vector2 = sz * 0.5
 	var dir: Vector2 = _target_screen_dir.normalized()
-	var pos: Vector2 = center + Vector2(dir.x * (sz.x * 0.42), dir.y * (sz.y * 0.36))
-	pos.x = clampf(pos.x, 42.0, sz.x - 42.0)
-	pos.y = clampf(pos.y, 112.0, sz.y - 84.0)
+	var pos: Vector2 = center + Vector2(dir.x * (sz.x * 0.44), dir.y * (sz.y * 0.34))
+	pos.x = clampf(pos.x, 42.0, sz.x - 36.0)
+	pos.y = clampf(pos.y, 118.0, sz.y - 160.0)
 	var perp: Vector2 = Vector2(-dir.y, dir.x)
 	var tri: PackedVector2Array = PackedVector2Array([
 		pos + dir * 13.0,

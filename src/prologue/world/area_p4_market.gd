@@ -35,7 +35,7 @@ func _build_area_collisions() -> void:
 
 
 func _build_foreground_occluders() -> void:
-	add_fg_beam(Rect2(1310.0, 868.0, 500.0, 18.0), Color(0.10, 0.13, 0.18, 0.78))
+	pass
 
 
 func _build_area_entities() -> void:
@@ -82,8 +82,8 @@ func _build_area_entities() -> void:
 	# Story Battle B02 (East bay ambush)
 	var b02_mark: PrologueMapActor = PrologueMapActor.new()
 	b02_mark.setup_marker_only("P4-06", "main", "黑市正门堵截")
-	add_actor("P4-06", Vector2(1465.0, 765.0), b02_mark)
-	add_interactable("P4-06", Vector2(1465.0, 765.0), 105.0, "proximity", "黑市正门", { "hotspot_id": "P4-06", "type": "story_battle", "battle_id": "B02" }, b02_mark)
+	add_actor("P4-06", Vector2(1465.0, 690.0), b02_mark)
+	add_interactable("P4-06", Vector2(1465.0, 710.0), 105.0, "proximity", "黑市正门", { "hotspot_id": "P4-06", "type": "story_battle", "battle_id": "B02" }, b02_mark)
 
 	# Optional Visible Enemy O01 in top-left alcove
 	var o01: PrologueMapActor = PrologueMapActor.new()
@@ -158,7 +158,7 @@ func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 	if p_state == null or not p_state.is_reward_claimed("P4_SUPPLIES"):
 		return Vector2(885.0, 845.0)
 	if not p_state.is_battle_won("B02"):
-		return Vector2(1465.0, 765.0)
+		return Vector2(1465.0, 690.0)
 	if not p_state.is_flag_true("p4_c07"):
 		return Vector2(745.0, 750.0)
 	if not p_state.is_flag_true("p4_lift_powered"):

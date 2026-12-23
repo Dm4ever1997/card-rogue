@@ -20,6 +20,9 @@ var wall_body: StaticBody2D = null
 var y_sort_layer: Node2D = null
 var lighting_layer: Node2D = null
 var foreground_layer: Node2D = null
+var _primary_light_sprite: Sprite2D = null
+var _exit_light_sprite: Sprite2D = null
+var _light_tex: GradientTexture2D = null
 
 var actors: Dictionary[String, PrologueMapActor] = {}
 var interactables: Array[Dictionary] = []
@@ -78,6 +81,7 @@ func build_area() -> void:
 	lighting_layer.z_index = 18
 	lighting_layer.draw.connect(_draw_lighting_and_particles)
 	add_child(lighting_layer)
+	_build_smooth_light_sprites()
 	_init_particles()
 
 
@@ -268,6 +272,49 @@ func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 	return Vector2(-1.0, -1.0)
 
 
+func _build_smooth_light_sprites() -> void:
+	var grad: Gradient = Gradient.new()
+	grad.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	grad.offsets = PackedFloat32Array([0.0, 0.22, 0.48, 0.74, 1.0])
+	grad.colors = PackedColorArray([
+		Color(1.0, 1.0, 1.0, 1.0),
+		Color(1.0, 1.0, 1.0, 0.70),
+		Color(1.0, 1.0, 1.0, 0.30),
+		Color(1.0, 1.0, 1.0, 0.08),
+		Color(1.0, 1.0, 1.0, 0.0),
+	])
+	_light_tex = GradientTexture2D.new()
+	_light_tex.width = 256
+	_light_tex.height = 256
+	_light_tex.fill = GradientTexture2D.FILL_RADIAL
+	_light_tex.fill_from = Vector2(0.5, 0.5)
+	_light_tex.fill_to = Vector2(0.5, 0.0)
+	_light_tex.gradient = grad
+
+	var add_mat: CanvasItemMaterial = CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+
+	_primary_light_sprite = Sprite2D.new()
+	_primary_light_sprite.name = "PrimaryLightPool"
+	_primary_light_sprite.texture = _light_tex
+	_primary_light_sprite.material = add_mat
+	_primary_light_sprite.position = primary_light_pos
+	var diam_scale: float = (primary_light_radius * 2.0) / 256.0
+	_primary_light_sprite.scale = Vector2(diam_scale, diam_scale)
+	_primary_light_sprite.modulate = Color(primary_light_color.r, primary_light_color.g, primary_light_color.b, primary_light_color.a * 1.15)
+	lighting_layer.add_child(_primary_light_sprite)
+
+	if area_id == "p1_pipe":
+		_exit_light_sprite = Sprite2D.new()
+		_exit_light_sprite.name = "ExitEmergencyGlow"
+		_exit_light_sprite.texture = _light_tex
+		_exit_light_sprite.material = add_mat
+		_exit_light_sprite.position = Vector2(1755.0, 540.0)
+		_exit_light_sprite.scale = Vector2(1.05, 1.05)
+		_exit_light_sprite.modulate = Color(0.20, 0.92, 0.58, 0.0)
+		lighting_layer.add_child(_exit_light_sprite)
+
+
 func _init_particles() -> void:
 	_particles = []
 	var count: int = 38
@@ -317,15 +364,17 @@ func _draw_foreground() -> void:
 func _draw_lighting_and_particles() -> void:
 	if lighting_layer == null:
 		return
-	# 1. Single primary soft ambient light glow (never overexposed/washed out)
+	# 1. Smooth radial GradientTexture2D primary light pool (zero concentric ring banding)
 	var flicker: float = 0.94 + 0.06 * sin(_atmo_t * 3.1)
 	var lc: Color = primary_light_color
 	var dim_mult: float = 1.0 - clampf(blackout_factor, 0.0, 0.88)
-	for ring: int in range(5):
-		var frac: float = 1.0 - float(ring) * 0.17
-		var r: float = primary_light_radius * frac
-		var a: float = lc.a * (0.20 + float(ring) * 0.14) * flicker * dim_mult
-		lighting_layer.draw_circle(primary_light_pos, r, Color(lc.r, lc.g, lc.b, a))
+	if _primary_light_sprite != null:
+		_primary_light_sprite.position = primary_light_pos
+		var diam_scale: float = (primary_light_radius * 2.0) / 256.0
+		_primary_light_sprite.scale = Vector2(diam_scale, diam_scale)
+		_primary_light_sprite.modulate = Color(lc.r, lc.g, lc.b, clampf(lc.a * 1.15 * flicker * dim_mult, 0.0, 0.55))
+	if _exit_light_sprite != null:
+		_exit_light_sprite.modulate = Color(0.20, 0.92, 0.58, 0.34 * blackout_factor)
 
 	# 2. Environmental particles
 	var pcol: Color = Color(0.84, 0.90, 0.96)
@@ -352,6 +401,3 @@ func _draw_lighting_and_particles() -> void:
 	# 3. Blackout darkness overlay (P1 after opening box_312)
 	if blackout_factor > 0.01:
 		lighting_layer.draw_rect(Rect2(0.0, 0.0, MAP_WIDTH, MAP_HEIGHT), Color(0.01, 0.02, 0.04, blackout_factor * 0.72))
-		# Emergency green glow at exit during blackout
-		if area_id == "p1_pipe":
-			lighting_layer.draw_circle(Vector2(1755.0, 540.0), 110.0, Color(0.20, 0.90, 0.55, 0.20 * blackout_factor))

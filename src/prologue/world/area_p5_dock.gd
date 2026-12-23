@@ -36,7 +36,7 @@ func _build_area_collisions() -> void:
 
 
 func _build_foreground_occluders() -> void:
-	add_fg_beam(Rect2(960.0, 922.0, 680.0, 20.0), Color(0.10, 0.13, 0.18, 0.80))
+	pass
 
 
 func _build_area_entities() -> void:
@@ -51,16 +51,16 @@ func _build_area_entities() -> void:
 	add_actor("P5-01", Vector2(165.0, 835.0), ret_lift)
 	add_interactable("P5-01", Vector2(165.0, 835.0), 90.0, "interact", "乘服务电梯（返回黑市仓）", { "hotspot_id": "P5-01", "type": "exit", "target_area": "p4_market", "target_spawn": "from_p5" }, ret_lift)
 
-	# NPCs: Old Chen & Toma
+	# NPCs: Old Chen & Toma (nudged onto inner steel deck, clear of railing lines)
 	var chen: PrologueMapActor = PrologueMapActor.new()
 	chen.setup_npc_sheet("P5-02", "npc_chen.png", 2, 1, 96, 128, 118, "npc", "老陈")
-	add_actor("P5-02", Vector2(585.0, 815.0), chen)
-	add_interactable("P5-02", Vector2(585.0, 825.0), 85.0, "interact", "与老陈交谈", { "hotspot_id": "P5-02", "type": "npc" }, chen)
+	add_actor("P5-02", Vector2(585.0, 792.0), chen)
+	add_interactable("P5-02", Vector2(585.0, 800.0), 85.0, "interact", "与老陈交谈", { "hotspot_id": "P5-02", "type": "npc" }, chen)
 
 	var toma: PrologueMapActor = PrologueMapActor.new()
 	toma.setup_npc_sheet("P5-03", "npc_toma.png", 2, 1, 96, 128, 118, "npc", "托马")
-	add_actor("P5-03", Vector2(790.0, 715.0), toma)
-	add_interactable("P5-03", Vector2(790.0, 725.0), 85.0, "interact", "与托马交谈", { "hotspot_id": "P5-03", "type": "npc" }, toma)
+	add_actor("P5-03", Vector2(812.0, 692.0), toma)
+	add_interactable("P5-03", Vector2(812.0, 702.0), 85.0, "interact", "与托马交谈", { "hotspot_id": "P5-03", "type": "npc" }, toma)
 
 	# Event Anchor E1 (Empty Ship / Dockhand)
 	var e1_actor: PrologueMapActor = PrologueMapActor.new()

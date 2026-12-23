@@ -343,10 +343,10 @@ func _build_player_strip() -> HBoxContainer:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.size_flags_stretch_ratio = 1.18
+	hb.size_flags_stretch_ratio = 1.32
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.custom_minimum_size = Vector2(148.0, 0.0)
+	vb.custom_minimum_size = Vector2(224.0, 0.0)
 	vb.alignment = BoxContainer.ALIGNMENT_CENTER
 	vb.add_theme_constant_override("separation", 2)
 	hb.add_child(vb)
@@ -363,7 +363,7 @@ func _build_player_strip() -> HBoxContainer:
 
 	# Sleek Vitality HP Bar with forged border & crisp numerals
 	var hp_wrap: Control = Control.new()
-	hp_wrap.custom_minimum_size = Vector2(148.0, 14.0)
+	hp_wrap.custom_minimum_size = Vector2(224.0, 14.0)
 	vb.add_child(hp_wrap)
 	_hp_bar = ProgressBar.new()
 	_hp_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

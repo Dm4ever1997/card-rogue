@@ -145,7 +145,7 @@ func _build_ui() -> void:
 	quit_btn.pressed.connect(func() -> void: quit_pressed.emit())
 	btn_vb.add_child(quit_btn)
 
-	# Right atmospheric showcase: Hero 417 portrait silhouette with gold border accent
+	# Right atmospheric showcase: Hero 417 portrait anchored flush to viewport bottom (659:896 aspect -> 456x620)
 	var right_box: Control = Control.new()
 	right_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -154,16 +154,16 @@ func _build_ui() -> void:
 
 	var p417: TextureRect = TextureRect.new()
 	p417.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	p417.offset_left = -430.0
-	p417.offset_top = -540.0
-	p417.offset_right = -10.0
-	p417.offset_bottom = 24.0
+	p417.offset_left = -504.0
+	p417.offset_top = -620.0
+	p417.offset_right = -48.0
+	p417.offset_bottom = 0.0
 	p417.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	p417.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	p417.texture = PrologueTheme.load_portrait("417")
-	p417.modulate = Color(0.95, 0.96, 1.0, 0.92)
+	p417.modulate = Color(0.95, 0.96, 1.0, 0.94)
 	p417.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right_box.add_child(p417)
+	add_child(p417)
 
 
 func set_has_save(has_save: bool) -> void:

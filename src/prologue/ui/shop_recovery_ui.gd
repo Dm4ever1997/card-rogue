@@ -35,12 +35,12 @@ func _build_ui() -> void:
 	add_child(center)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(780.0, 500.0)
-	panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.047, 0.075, 0.125, 0.98), PrologueTheme.COL_GOLD, 2, 10, 22, 18))
+	panel.custom_minimum_size = Vector2(820.0, 560.0)
+	panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.047, 0.075, 0.125, 0.98), PrologueTheme.COL_GOLD, 2, 10, 20, 14))
 	center.add_child(panel)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 12)
+	vb.add_theme_constant_override("separation", 8)
 	panel.add_child(vb)
 
 	var hdr: HBoxContainer = HBoxContainer.new()
@@ -74,7 +74,7 @@ func _build_ui() -> void:
 
 	_content_vb = VBoxContainer.new()
 	_content_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_content_vb.add_theme_constant_override("separation", 10)
+	_content_vb.add_theme_constant_override("separation", 8)
 	scroll.add_child(_content_vb)
 
 	_status_lbl = Label.new()
@@ -133,16 +133,16 @@ func _build_shop_rows() -> void:
 		row_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(
 			Color(0.06, 0.10, 0.17, 0.94) if not owned else Color(0.05, 0.08, 0.13, 0.85),
 			PrologueTheme.COL_GOLD if not owned else Color("#33445E"),
-			1, 8, 12, 10
+			1, 8, 12, 7
 		))
 		_content_vb.add_child(row_panel)
 
 		var hb: HBoxContainer = HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 14)
+		hb.add_theme_constant_override("separation", 12)
 		row_panel.add_child(hb)
 
 		var art: TextureRect = TextureRect.new()
-		art.custom_minimum_size = Vector2(72.0, 72.0)
+		art.custom_minimum_size = Vector2(62.0, 62.0)
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.texture = ArtRegistry.get_card_texture(cid)
@@ -150,13 +150,13 @@ func _build_shop_rows() -> void:
 
 		var info_vb: VBoxContainer = VBoxContainer.new()
 		info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info_vb.add_theme_constant_override("separation", 4)
+		info_vb.add_theme_constant_override("separation", 2)
 		hb.add_child(info_vb)
 
 		var nm_lbl: Label = Label.new()
 		nm_lbl.text = "%s  （%d EP）" % [cname, ccost]
 		nm_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-		nm_lbl.add_theme_font_size_override("font_size", 17)
+		nm_lbl.add_theme_font_size_override("font_size", 16)
 		nm_lbl.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT if not owned else PrologueTheme.COL_MUTED)
 		info_vb.add_child(nm_lbl)
 
@@ -168,7 +168,7 @@ func _build_shop_rows() -> void:
 		info_vb.add_child(ds_lbl)
 
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(142.0, 44.0)
+		btn.custom_minimum_size = Vector2(146.0, 40.0)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if owned:
 			btn.text = "已拥有"

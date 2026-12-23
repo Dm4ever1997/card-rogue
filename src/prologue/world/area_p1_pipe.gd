@@ -32,8 +32,8 @@ func _build_area_collisions() -> void:
 
 
 func _build_foreground_occluders() -> void:
-	add_fg_beam(Rect2(315.0, 915.0, 650.0, 22.0), Color(0.11, 0.14, 0.18, 0.82))
-	add_fg_beam(Rect2(1340.0, 602.0, 460.0, 20.0), Color(0.11, 0.14, 0.18, 0.80))
+	# Background artwork already includes detailed painted steel railings; no flat placeholder bars.
+	pass
 
 
 func _build_area_entities() -> void:

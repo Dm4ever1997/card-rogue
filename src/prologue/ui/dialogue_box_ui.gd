@@ -127,7 +127,7 @@ func _build_ui() -> void:
 	top_row.add_child(sp)
 
 	_hint_lbl = Label.new()
-	_hint_lbl.text = "点击 / Space / Enter 继续 ▸"
+	_hint_lbl.text = "点击 / Space / Enter 继续 ▶"
 	_hint_lbl.add_theme_font_size_override("font_size", 13)
 	_hint_lbl.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
 	top_row.add_child(_hint_lbl)

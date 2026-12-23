@@ -42,7 +42,7 @@ func _build_area_collisions() -> void:
 
 
 func _build_foreground_occluders() -> void:
-	add_fg_beam(Rect2(470.0, 892.0, 480.0, 18.0), Color(0.10, 0.14, 0.20, 0.78))
+	pass
 
 
 func _build_area_entities() -> void:

@@ -216,18 +216,40 @@ func _draw() -> void:
 		draw_colored_polygon(halo, Color(col.r, col.g, col.b, (0.24 if highlighted else 0.14) * p))
 		draw_polyline(halo, Color(col.r, col.g, col.b, (0.92 if highlighted else 0.65) * p), 2.0 if highlighted else 1.4, true)
 
+		# For marker-only event anchors (e.g. P4 D1), render a tasteful pulsing diamond core inside the ring
+		if _anim_sprite == null and _static_sprite == null and marker_kind == "event":
+			var core_r: float = (9.5 if highlighted else 7.5) * (0.92 + 0.14 * p)
+			var core_pts: PackedVector2Array = PackedVector2Array([
+				Vector2(0.0, -core_r * 0.52),
+				Vector2(core_r, 0.0),
+				Vector2(0.0, core_r * 0.52),
+				Vector2(-core_r, 0.0),
+			])
+			draw_colored_polygon(core_pts, Color(col.r, col.g, col.b, 0.78 * p))
+			draw_polyline(PackedVector2Array([core_pts[0], core_pts[1], core_pts[2], core_pts[3], core_pts[0]]), Color("#FFFDF5", 0.85 * p), 1.3, true)
+
 		# Floating diamond beacon above actor
 		var bob: float = sin(_t * 3.0) * 4.0
 		var bc: Vector2 = Vector2(0.0, _marker_y + bob)
-		var dr: float = 7.5 if highlighted else 6.0
+		var dr: float = 8.5 if highlighted else 6.8
 		var dia: PackedVector2Array = PackedVector2Array([
 			bc + Vector2(0.0, -dr),
 			bc + Vector2(dr * 0.78, 0.0),
 			bc + Vector2(0.0, dr),
 			bc + Vector2(-dr * 0.78, 0.0),
 		])
-		draw_colored_polygon(dia, Color(col.r, col.g, col.b, 0.92))
-		draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), Color("#FFFDF5"), 1.2, true)
+		draw_colored_polygon(dia, Color(col.r, col.g, col.b, 0.94))
+		draw_polyline(PackedVector2Array([dia[0], dia[1], dia[2], dia[3], dia[0]]), Color("#FFFDF5"), 1.3, true)
+		if _anim_sprite == null and _static_sprite == null and marker_kind == "event":
+			var outer_dr: float = dr + 4.5 + 1.8 * p
+			var odia: PackedVector2Array = PackedVector2Array([
+				bc + Vector2(0.0, -outer_dr),
+				bc + Vector2(outer_dr * 0.78, 0.0),
+				bc + Vector2(0.0, outer_dr),
+				bc + Vector2(-outer_dr * 0.78, 0.0),
+				bc + Vector2(0.0, -outer_dr),
+			])
+			draw_polyline(odia, Color(col.r, col.g, col.b, 0.55 * p), 1.2, true)
 
 		if highlighted and _label_tag != "":
 			var font: Font = UiTheme.get_ui_font()

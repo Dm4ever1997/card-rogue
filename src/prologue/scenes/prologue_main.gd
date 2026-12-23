@@ -435,6 +435,8 @@ func _process(delta: float) -> void:
 		p_state.playtime_seconds += delta
 
 	var modal_open: bool = _is_any_modal_open()
+	if hud != null:
+		hud.set_explore_controls_visible(not modal_open)
 	if player != null:
 		player.input_locked = modal_open
 		p_state.player_pos = player.position
@@ -623,6 +625,8 @@ func _handle_event_anchor(anchor_id: String) -> void:
 	var dlg: Dictionary = p_data.get_dialogue(dlg_id)
 	var choices: Array = vdef.get("choices", []) as Array
 	p_state.set_busy(true)
+	if hud != null:
+		hud.set_explore_controls_visible(false)
 	dialogue_box.start_dialogue(dlg_id, dlg.get("nodes", []) as Array, choices)
 
 
@@ -691,6 +695,8 @@ func _play_dialogue_id(dialogue_id: String) -> void:
 	if dlg.is_empty():
 		return
 	p_state.set_busy(true)
+	if hud != null:
+		hud.set_explore_controls_visible(false)
 	dialogue_box.start_dialogue(dialogue_id, dlg.get("nodes", []) as Array, [])
 
 
