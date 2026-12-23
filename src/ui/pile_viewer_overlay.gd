@@ -17,7 +17,7 @@ func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.03, 0.04, 0.07, 0.90), Color.TRANSPARENT, 0, 0, 36, 28))
 	visible = false
-	z_index = 55
+	z_index = 80
 	_build_ui()
 
 

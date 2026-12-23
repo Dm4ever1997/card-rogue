@@ -1472,13 +1472,39 @@ func end_turn(discard_instance_ids: Array[int] = []) -> Dictionary:
 
 	# 5. End-of-turn settlement
 	_settle_end_of_turn()
+	state.push_visual_event({
+		"type": "eot_settlement",
+		"player_hp": state.player_hp,
+		"player_shield": state.player_shield,
+		"player_tile": state.player_tile,
+	})
 	_check_battle_end()
 	if state.result != "ongoing":
 		return { "ok": true, "result": state.result }
 
 	state.turn += 1
 	start_turn()
+	state.push_visual_event({
+		"type": "turn_start",
+		"turn": state.turn,
+		"weather_id": state.current_weather_id,
+		"player_hp": state.player_hp,
+		"player_shield": state.player_shield,
+		"player_tile": state.player_tile,
+	})
 	return { "ok": true, "result": state.result }
+
+
+func _make_enemy_step_snapshot(e: Dictionary) -> Dictionary:
+	return {
+		"player_hp": state.player_hp,
+		"player_shield": state.player_shield,
+		"player_tile": state.player_tile,
+		"enemy_hp": int(e.get("hp", 0)),
+		"enemy_shield": int(e.get("shield", 0)),
+		"enemy_tile": int(e.get("tile", 0)),
+		"enemy_alive": bool(e.get("alive", false)),
+	}
 
 
 func _execute_enemy_turn() -> void:
@@ -1489,14 +1515,20 @@ func _execute_enemy_turn() -> void:
 	for e: Dictionary in alive_sorted:
 		if not bool(e.get("alive", false)) or state.player_hp <= 0:
 			continue
-		var edef: Dictionary = state.gd.get_enemy(str(e.get("enemy_id", "")))
+		var euid: int = int(e.get("uid", -1))
+		var eid: String = str(e.get("enemy_id", ""))
+		var ename: String = str(e.get("name", eid))
+		var edef: Dictionary = state.gd.get_enemy(eid)
 		var actions: Array = edef.get("actions", []) as Array
 		if actions.is_empty():
 			continue
 		var aidx: int = int(e.get("action_index", 0)) % actions.size()
 		var act: Dictionary = actions[aidx] as Dictionary
 		e["action_index"] = aidx + 1
+		state.stats_enemy_actions += 1
 
+		var from_tile: int = int(e.get("tile", 0))
+		var act_name: String = str(act.get("name", "行动"))
 		var intent_tiles: Array[int] = GridSystem.compute_enemy_intent_tiles(state, e, act)
 		var dmg: int = int(roundf(float(act.get("damage", 0))))
 		if dmg > 0:
@@ -1505,21 +1537,57 @@ func _execute_enemy_turn() -> void:
 		if sts.has("weaken"):
 			dmg = int(floor(float(dmg * 70) / 100.0))
 
+		var action_kind: String = "skill"
+		if dmg > 0:
+			action_kind = "attack"
+		elif int(roundf(float(act.get("self_shield", 0)))) > 0:
+			action_kind = "shield"
+
+		var start_ev: Dictionary = {
+			"type": "enemy_action_start",
+			"uid": euid,
+			"enemy_id": eid,
+			"enemy_name": ename,
+			"action_name": act_name,
+			"from_tile": from_tile,
+			"intent_tiles": intent_tiles.duplicate(),
+			"dmg": dmg,
+			"is_pursuit": false,
+			"action_kind": action_kind,
+		}
+		start_ev.merge(_make_enemy_step_snapshot(e), true)
+		state.push_visual_event(start_ev)
+
 		var ff: bool = bool(act.get("friendly_fire", false))
 		if dmg > 0:
-			state.push_visual_event({
-				"type": "enemy_attack",
-				"uid": int(e.get("uid", -1)),
-				"from_tile": int(e.get("tile", 0)),
-				"tiles": intent_tiles.duplicate(),
-				"dmg": dmg,
-			})
-			if intent_tiles.has(state.player_tile):
+			var in_box: bool = intent_tiles.has(state.player_tile)
+			var evaded_by_dodge: bool = false
+			var hit_player: bool = false
+			var dodged: bool = false
+			if in_box:
 				state.stats_red_box_hit += 1
+				var dodge_before: int = state.player_dodge
 				var hit_dmg: int = int(floor(float(dmg * od_in_pct) / 100.0))
 				_apply_enemy_attack_to_player(hit_dmg)
+				evaded_by_dodge = (dodge_before > 0 and state.player_dodge < dodge_before)
+				hit_player = not evaded_by_dodge
+				dodged = evaded_by_dodge
 			elif str(act.get("range_pattern", "self")) != "self":
 				state.stats_red_box_dodged += 1
+				dodged = true
+
+			var atk_ev: Dictionary = {
+				"type": "enemy_attack",
+				"uid": euid,
+				"from_tile": from_tile,
+				"tiles": intent_tiles.duplicate(),
+				"dmg": dmg,
+				"hit_player": hit_player,
+				"dodged": dodged,
+				"evaded_by_dodge": evaded_by_dodge,
+			}
+			atk_ev.merge(_make_enemy_step_snapshot(e), true)
+			state.push_visual_event(atk_ev)
 
 			if ff:
 				var hit_other_uids: Dictionary[int, bool] = {}
@@ -1527,9 +1595,9 @@ func _execute_enemy_turn() -> void:
 					var occ: Dictionary = state.get_entity_at_tile(t)
 					if str(occ.get("kind", "")) == "enemy":
 						var ouid: int = int(occ.get("uid", -1))
-						if ouid != int(e.get("uid", -1)) and not hit_other_uids.has(ouid):
+						if ouid != euid and not hit_other_uids.has(ouid):
 							hit_other_uids[ouid] = true
-							state.logs.append("FRIENDLY_FIRE %s->%d" % [str(e.get("enemy_id", "")), ouid])
+							state.logs.append("FRIENDLY_FIRE %s->%d" % [eid, ouid])
 							deal_direct_damage_to_enemy(ouid, dmg, false, "friendly_fire")
 					elif str(occ.get("kind", "")) == "obstacle":
 						var o_uid: int = int(occ.get("uid", -1))
@@ -1540,11 +1608,32 @@ func _execute_enemy_turn() -> void:
 								_destroy_obstacle(ob)
 
 		if act.has("self_shield"):
-			e["shield"] = int(e.get("shield", 0)) + int(roundf(float(act.get("self_shield", 0))))
+			var sh_gain: int = int(roundf(float(act.get("self_shield", 0))))
+			e["shield"] = int(e.get("shield", 0)) + sh_gain
+			if sh_gain > 0:
+				var sh_ev: Dictionary = {
+					"type": "enemy_shield",
+					"uid": euid,
+					"tile": int(e.get("tile", from_tile)),
+					"amount": sh_gain,
+				}
+				sh_ev.merge(_make_enemy_step_snapshot(e), true)
+				state.push_visual_event(sh_ev)
 		if act.has("move_toward_player"):
+			var mv_pre: int = int(e.get("tile", from_tile))
 			var mv_from: int = GridSystem.enemy_closest_tile(state, e, state.player_tile)
 			var mv_dir: Vector2i = GridSystem.direction_toward(state, mv_from, state.player_tile)
-			GridSystem.displace_unit_dir(state, "enemy", int(e.get("uid", -1)), mv_dir, int(roundf(float(act.get("move_toward_player", 1)))), self)
+			GridSystem.displace_unit_dir(state, "enemy", euid, mv_dir, int(roundf(float(act.get("move_toward_player", 1)))), self)
+			var mv_post: int = int(e.get("tile", mv_pre))
+			if mv_post != mv_pre:
+				var mv_ev: Dictionary = {
+					"type": "enemy_move",
+					"uid": euid,
+					"from_tile": mv_pre,
+					"to_tile": mv_post,
+				}
+				mv_ev.merge(_make_enemy_step_snapshot(e), true)
+				state.push_visual_event(mv_ev)
 		if act.has("push_player") and intent_tiles.has(state.player_tile):
 			# Negative = knock the player away from the attacker, positive = yank toward it.
 			var pp: int = int(roundf(float(act.get("push_player", -1))))
@@ -1557,7 +1646,18 @@ func _execute_enemy_turn() -> void:
 			rewrite_weather(str(act.get("rewrite_weather", "")), 0, 2, false)
 		if act.has("place_tile"):
 			var pt_tile: int = state.player_tile if str(act.get("range_pattern", "")) == "player_and_adj" else int(e.get("tile", 0))
-			GridSystem.place_tile(state, pt_tile, str(act.get("place_tile", "")), 2, self, false)
+			var pt_id: String = str(act.get("place_tile", ""))
+			var pt_turns: int = int(roundf(float(act.get("place_tile_turns", 2))))
+			GridSystem.place_tile(state, pt_tile, pt_id, pt_turns, self, false)
+			var tp_ev: Dictionary = {
+				"type": "tile_placed",
+				"uid": euid,
+				"tile": pt_tile,
+				"tile_id": pt_id,
+				"turns": pt_turns,
+			}
+			tp_ev.merge(_make_enemy_step_snapshot(e), true)
+			state.push_visual_event(tp_ev)
 		if act.has("mark_player_tiles"):
 			var marked: Array[int] = [state.player_tile]
 			marked.append_array(GridSystem.neighbors4(state, state.player_tile))
@@ -1568,9 +1668,25 @@ func _execute_enemy_turn() -> void:
 		if act.has("add_player_overload"):
 			add_overload(int(roundf(float(act.get("add_player_overload", 0)))))
 		if bool(act.get("teleport_away", false)) and not GridSystem.is_enemy_rooted(state, e):
-			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2, int(e.get("size_tiles", 1)), int(e.get("uid", -1)))
-			if dest >= 0:
+			var tp_pre: int = int(e.get("tile", from_tile))
+			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2, int(e.get("size_tiles", 1)), euid)
+			if dest >= 0 and dest != tp_pre:
 				e["tile"] = dest
+				var tp_mv: Dictionary = {
+					"type": "enemy_move",
+					"uid": euid,
+					"from_tile": tp_pre,
+					"to_tile": dest,
+				}
+				tp_mv.merge(_make_enemy_step_snapshot(e), true)
+				state.push_visual_event(tp_mv)
+
+		var end_ev: Dictionary = {
+			"type": "enemy_action_end",
+			"uid": euid,
+		}
+		end_ev.merge(_make_enemy_step_snapshot(e), true)
+		state.push_visual_event(end_ev)
 
 
 func _settle_end_of_turn() -> void:

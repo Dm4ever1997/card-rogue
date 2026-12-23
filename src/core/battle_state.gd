@@ -95,6 +95,8 @@ var stats_red_box_hit: int = 0
 var stats_red_box_dodged: int = 0
 var stats_cards_played: int = 0
 var stats_shifts: int = 0
+var stats_pursuits: int = 0
+var stats_enemy_actions: int = 0
 var logs: Array[String] = []
 var visual_events: Array[Dictionary] = []
 

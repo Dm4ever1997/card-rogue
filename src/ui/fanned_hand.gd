@@ -143,13 +143,13 @@ func _layout_cards(animate: bool, prev_known: Dictionary[int, bool]) -> void:
 		var target_y: float = maxf(0.0, h - CARD_H - 2.0) + arc_y
 		var target_rot: float = clampf(norm * 5.2, -5.8, 5.8)
 		var target_scale: Vector2 = Vector2.ONE
-		var target_z: int = i + 1
+		var target_z: int = i
 
 		if is_active:
 			target_y -= 26.0
 			target_rot = 0.0
 			target_scale = Vector2(1.07, 1.07)
-			target_z = 35
+			target_z = 10
 
 		_base_pos[cv.instance_id] = Vector2(target_x, target_y)
 		_base_rot[cv.instance_id] = target_rot

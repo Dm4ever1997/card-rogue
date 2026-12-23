@@ -22,7 +22,7 @@ var _side_vb: VBoxContainer = null
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	z_index = 65
+	z_index = 35
 	visible = false
 	_build_ui()
 

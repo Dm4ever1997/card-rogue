@@ -26,6 +26,7 @@ func _initialize() -> void:
 		"test_mutations_modules_and_exhaust",
 		"test_visual_events_feed",
 		"test_2d_grid_and_center_pull",
+		"test_enemy_turn_event_boundaries",
 	]
 	for t: String in tests:
 		if call(t) != true:
@@ -732,4 +733,46 @@ func test_2d_grid_and_center_pull() -> bool:
 	far["tile"] = 5
 	c_eng.run_op_queue([{ "op": "pull_to_center", "center": "player", "radius": 2, "steps": 1, "target": "all_enemies" }] as Array[Dictionary], c_ctx)
 	assert_eq(int(far.get("tile", 0)), 5, "enemies outside the radius are untouched")
+	return true
+
+
+func test_enemy_turn_event_boundaries() -> bool:
+	var eng: BattleEngine = _fresh_2d_engine("z1_riot_pair", "furnace", 3030)
+	eng.drain_visual_events()
+	eng.end_turn([])
+	var evs: Array[Dictionary] = eng.drain_visual_events()
+	var starts: Array[int] = []
+	var ends: Array[int] = []
+	var has_attack: bool = false
+	var has_eot: bool = false
+	var has_turn_start: bool = false
+	var open_uid: int = -1
+	var nested_violation: bool = false
+	for ev: Dictionary in evs:
+		var t: String = str(ev.get("type", ""))
+		if t == "enemy_action_start":
+			if open_uid != -1:
+				nested_violation = true
+			open_uid = int(ev.get("uid", -1))
+			starts.append(open_uid)
+			assert_true(ev.has("enemy_name") and ev.has("action_name") and ev.has("intent_tiles") and ev.has("action_kind"), "enemy_action_start has metadata")
+		elif t == "enemy_action_end":
+			if open_uid != int(ev.get("uid", -1)):
+				nested_violation = true
+			ends.append(int(ev.get("uid", -1)))
+			assert_true(ev.has("player_hp") and ev.has("player_shield") and ev.has("enemy_hp") and ev.has("enemy_tile"), "enemy_action_end has incremental snapshot")
+			open_uid = -1
+		elif t == "enemy_attack":
+			has_attack = true
+			assert_true(ev.has("hit_player") and ev.has("dodged") and ev.has("dmg"), "enemy_attack has hit_player/dodged/dmg")
+		elif t == "eot_settlement":
+			has_eot = true
+		elif t == "turn_start":
+			has_turn_start = true
+	assert_eq(nested_violation, false, "enemy_action_start/end properly paired without nesting")
+	assert_eq(starts.size(), 2, "two enemies emitted two start boundaries")
+	assert_eq(starts, ends, "enemy_action_end order matches start order")
+	assert_true(has_attack, "enemy_attack emitted during enemy turn")
+	assert_true(has_eot, "eot_settlement emitted after enemy turn")
+	assert_true(has_turn_start, "turn_start emitted for next turn")
 	return true

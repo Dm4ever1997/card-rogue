@@ -1,6 +1,8 @@
 class_name VfxLayer
 extends Control
 
+const Z_LAYER: int = 45
+
 var _rings: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 var _beams: Array[Dictionary] = []
@@ -43,7 +45,7 @@ var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	z_index = 42
+	z_index = Z_LAYER
 	_rng.seed = 9001
 	var grad: Gradient = Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.46, 0.78, 1.0])
@@ -64,6 +66,29 @@ func _init() -> void:
 
 func is_intro_active() -> bool:
 	return _intro_active
+
+
+func clear_transient() -> void:
+	_rings.clear()
+	_sparks.clear()
+	_beams.clear()
+	_slashes.clear()
+	_afterimages.clear()
+	_flashes.clear()
+	_crit_lines.clear()
+	_shards.clear()
+	_dust.clear()
+	_implosions.clear()
+	_glints.clear()
+	_needles.clear()
+	_hurt_alpha = 0.0
+	_intro_active = false
+	_aim_active = false
+	_aim_preview = ""
+	_overdrive_active = false
+	for ch: Node in get_children():
+		ch.queue_free()
+	queue_redraw()
 
 
 func _ready() -> void:

@@ -157,6 +157,57 @@ func _run_all() -> void:
 	assert_eq(bs.engine.state.turn, 2, "turn advanced to 2")
 	assert_eq(bs.ui_mode, "normal", "returned to normal mode on turn 2")
 
+	# Global Z-Index hierarchy assertions
+	assert_eq(bs.z_index, 0, "BattleScreen root z_index == 0")
+	assert_eq(bs._arena_panel.z_index, 0, "arena_panel z_index == 0")
+	assert_eq(bs._stage._bg_rect.z_index, BattleStage.Z_BG, "stage bg z_index == 0")
+	assert_eq(bs._stage._back_atmo.z_index, BattleStage.Z_BACK_ATMO, "stage back_atmo z_index == 1")
+	assert_eq(bs._stage._stage_overlay.z_index, BattleStage.Z_GRID, "stage grid z_index == 2")
+	assert_eq(bs._stage._front_fx_overlay.z_index, BattleStage.Z_GROUND_FX, "stage ground fx z_index == 3")
+	assert_eq(bs._stage._summon_holder.z_index, BattleStage.Z_SUMMONS, "stage summons z_index == 4")
+	assert_eq(bs._stage._front_atmo.z_index, BattleStage.Z_FRONT_ATMO, "stage front_atmo z_index == 10")
+	assert_eq(bs._top_bar.z_index, BattleScreen.Z_TOP_HUD, "top_bar z_index == 20")
+	assert_eq(bs._ui_player_panel.z_index, BattleScreen.Z_TOP_HUD, "unit info player panel z_index == 20")
+	assert_eq(bs._ui_enemy_panel.z_index, BattleScreen.Z_TOP_HUD, "unit info enemy panel z_index == 20")
+	assert_eq(bs._bottom_dock.z_index, BattleScreen.Z_BOTTOM_HUD, "bottom dock z_index == 25")
+	assert_eq(bs._card_preview.z_index, BattleScreen.Z_CARD_PREVIEW, "card preview z_index == 35")
+	for cv_z: CardView in bs._hand.get_card_views():
+		assert_true(bs._bottom_dock.z_index + cv_z.z_index <= BattleScreen.Z_CARD_PREVIEW, "hand card effective z <= 35")
+	assert_eq(bs.vfx.z_index, BattleScreen.Z_VFX, "VfxLayer z_index == 45")
+	assert_eq(bs._tooltip_panel.z_index, BattleScreen.Z_TOOLTIP, "tooltip panel z_index == 55")
+	assert_eq(bs._pile_viewer.z_index, BattleScreen.Z_PILE_VIEWER, "pile viewer z_index == 80")
+	assert_eq(bs._log_overlay.z_index, BattleScreen.Z_LOG_OVERLAY, "log overlay z_index == 85")
+	assert_eq(bs._settings_overlay.z_index, BattleScreen.Z_SETTINGS_OVERLAY, "settings overlay z_index == 90")
+	assert_eq(bs._setup_overlay.z_index, BattleScreen.Z_SETUP_OVERLAY, "setup overlay z_index == 95")
+	assert_eq(bs._result_overlay.z_index, BattleScreen.Z_RESULT_OVERLAY, "result overlay z_index == 100")
+	assert_true(bs._result_overlay.z_index > bs._tooltip_panel.z_index and bs._result_overlay.z_index > bs.vfx.z_index and bs._result_overlay.z_index > bs._bottom_dock.z_index, "result overlay sits above tooltip, vfx, hand and stage")
+
+	# Sequential enemy_turn playback state test (locks input, accelerates on click/skip, finishes cleanly)
+	bs.force_enemy_turn_playback_for_test = true
+	bs.handle_end_turn_button()
+	bs.handle_confirm_end_turn()
+	assert_eq(bs.ui_mode, "enemy_turn", "enemy_turn mode entered during sequential playback")
+	var hand_sz_locked: int = bs.engine.state.hand.size()
+	if hand_sz_locked > 0:
+		bs.handle_card_click(bs.engine.state.hand[0].instance_id)
+	assert_eq(bs.ui_mode, "enemy_turn", "card clicks ignored while in enemy_turn playback")
+	bs.handle_tile_click(0) # skip / accelerate
+	for _f: int in range(30):
+		if bs.ui_mode != "enemy_turn":
+			break
+		await process_frame
+	bs.force_enemy_turn_playback_for_test = false
+	assert_true(bs.ui_mode == "normal" or bs.ui_mode == "result", "enemy_turn playback completed cleanly (mode=%s)" % bs.ui_mode)
+
+	# Result overlay cleans transient VFX & hover
+	bs.engine.state.player_hp = 0
+	bs.engine._check_battle_end()
+	bs._check_result_modal()
+	assert_eq(bs.ui_mode, "result", "result modal opened")
+	assert_true(bs._result_overlay.visible, "result overlay visible")
+	assert_eq(bs._tooltip_panel.visible, false, "tooltip hidden when result modal opens")
+	assert_eq(bs._card_preview.visible, false, "card preview hidden when result modal opens")
+
 	# ArenaJuice reduce_shake resets trauma & time scale cleanly
 	bs.juice.add_trauma(0.8)
 	bs.juice.set_reduce_shake(true)
@@ -211,7 +262,7 @@ func _check_2d_stage(bs: BattleScreen) -> void:
 		stage.set_hover_tile(9)
 		assert_true(front_tok.get_occlusion_alpha() < 0.5, "front-row occluder fades to ~32% while the unit behind is hovered")
 		assert_eq(back_tok.get_occlusion_alpha(), 1.0, "hovered unit stays opaque")
-		assert_eq(back_tok.z_index, 8, "hovered unit is lifted to the top")
+		assert_eq(back_tok.z_index, BattleStage.Z_UNIT_HOVER, "hovered unit is lifted to Z_UNIT_HOVER (9)")
 		stage.set_hover_tile(-1)
 		assert_eq(front_tok.get_occlusion_alpha(), 1.0, "occluder restored when hover leaves")
 		assert_true(front_tok.z_index > back_tok.z_index, "front row draws over the mid row by default")
@@ -228,8 +279,11 @@ func _check_2d_stage(bs: BattleScreen) -> void:
 	bs._on_stage_tile_hovered(9)
 	assert_true(bs._tooltip_panel.visible, "hover tooltip visible over an enemy")
 	assert_eq(bool(bs._tooltip_panel.get_meta("flipped_left", false)), true, "tooltip flips left for a right-side unit")
+	assert_true(bs._tooltip_panel.size.y > 20.0 and bs._tooltip_panel.size.y < 320.0, "enemy hover tooltip height stays compact (<320, got %.1f)" % bs._tooltip_panel.size.y)
+	assert_true(bs._tooltip_panel.get_global_rect().end.y <= 720.0 - 236.0 + 4.0, "enemy hover tooltip does not stretch over bottom hand console")
 	bs._on_stage_tile_hovered(st.player_tile)
 	assert_eq(bool(bs._tooltip_panel.get_meta("flipped_left", true)), false, "tooltip opens right for the left-side player")
+	assert_true(bs._tooltip_panel.size.y > 20.0 and bs._tooltip_panel.size.y < 320.0, "player hover tooltip height stays compact (<320, got %.1f)" % bs._tooltip_panel.size.y)
 	bs._on_stage_tile_hovered(-1)
 
 	# Top unit info bar: avatar + name for the player and every enemy

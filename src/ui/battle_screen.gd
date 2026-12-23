@@ -5,6 +5,20 @@ signal battle_completed(result: String, final_state: BattleState)
 signal return_to_menu_requested
 
 const CORE_IDS: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
+
+# Explicit Global UI Z-Index hierarchy (BattleScreen root = 0)
+const Z_STAGE: int = 0
+const Z_TOP_HUD: int = 20
+const Z_HEADLINE: int = 22
+const Z_BOTTOM_HUD: int = 25
+const Z_CARD_PREVIEW: int = 35
+const Z_VFX: int = 45
+const Z_TOOLTIP: int = 55
+const Z_PILE_VIEWER: int = 80
+const Z_LOG_OVERLAY: int = 85
+const Z_SETTINGS_OVERLAY: int = 90
+const Z_SETUP_OVERLAY: int = 95
+const Z_RESULT_OVERLAY: int = 100
 const ENCOUNTER_IDS: Array[String] = [
 	"z1_riot_pair",
 	"z1_alley_ambush",
@@ -24,9 +38,13 @@ var juice: ArenaJuice = null
 var sfx: SfxSynth = null
 var vfx: VfxLayer = null
 
-var ui_mode: String = "setup" # setup | normal | targeting | discard | result
+var ui_mode: String = "setup" # setup | normal | targeting | discard | enemy_turn | result
 var run_mode: bool = false
 var _external_mode: bool = false
+var _playback_generation: int = 0
+var _skip_enemy_wait: bool = false
+var force_enemy_turn_playback_for_test: bool = false
+var _bottom_dock: MarginContainer = null
 var _meta_shards: int = 0
 var _meta_ascension: int = 0
 var _meta_node_label: String = ""
@@ -105,6 +123,7 @@ var _card_preview: CardPreviewPopup = null
 var _pile_viewer: PileViewerOverlay = null
 var _settings_overlay: SettingsOverlay = null
 var _tooltip_panel: PanelContainer = null
+var _tooltip_inner: Control = null
 var _tooltip_title: Label = null
 var _tooltip_body: Label = null
 
@@ -127,6 +146,7 @@ var _log_close_btn: Button = null
 
 
 func _ready() -> void:
+	z_index = 0
 	theme = UiTheme.build_theme()
 	if gd == null:
 		var loaded: Dictionary = DataLoader.load_all("res://data")
@@ -161,19 +181,23 @@ func _ready() -> void:
 	_build_battle_layout()
 
 	vfx = VfxLayer.new()
+	vfx.z_index = Z_VFX
 	vfx.theme = theme
 	add_child(vfx)
 
 	_build_floating_tooltip()
 	_card_preview = CardPreviewPopup.new()
+	_card_preview.z_index = Z_CARD_PREVIEW
 	add_child(_card_preview)
 
 	_pile_viewer = PileViewerOverlay.new()
+	_pile_viewer.z_index = Z_PILE_VIEWER
 	_pile_viewer.card_hovered_def.connect(_on_preview_def_hovered)
 	_pile_viewer.closed.connect(_on_sub_overlay_closed)
 	add_child(_pile_viewer)
 
 	_settings_overlay = SettingsOverlay.new()
+	_settings_overlay.z_index = Z_SETTINGS_OVERLAY
 	_settings_overlay.bind_audio(sfx)
 	_settings_overlay.shake_toggled.connect(func(red: bool) -> void: juice.set_reduce_shake(red))
 	_settings_overlay.flash_toggled.connect(func(red: bool) -> void:
@@ -223,11 +247,13 @@ func _build_battle_layout() -> void:
 
 	# Full-bleed tactical stage shake wrapper
 	_arena_panel = PanelContainer.new()
+	_arena_panel.z_index = Z_STAGE
 	_arena_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_arena_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_battle_root.add_child(_arena_panel)
 
 	_stage = BattleStage.new()
+	_stage.z_index = Z_STAGE
 	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_stage.tile_clicked.connect(handle_tile_click)
 	_stage.tile_hovered.connect(_on_stage_tile_hovered)
@@ -235,6 +261,7 @@ func _build_battle_layout() -> void:
 
 	# Transient guidance pill (hidden by default — NO permanent seed banner clutter!)
 	_headline_pill = PanelContainer.new()
+	_headline_pill.z_index = Z_HEADLINE
 	_headline_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_headline_pill.anchor_left = 0.28
 	_headline_pill.anchor_right = 0.72
@@ -255,6 +282,7 @@ func _build_battle_layout() -> void:
 
 	# Row 1: Sleek 54px Slay-the-Spire Iconic Top Forge Bar
 	_top_bar = PanelContainer.new()
+	_top_bar.z_index = Z_TOP_HUD
 	_top_bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_top_bar.offset_bottom = 54.0
 	var top_sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.09, 0.90), Color(0.60, 0.46, 0.28, 0.85), 0, 0, 12, 4)
@@ -275,6 +303,7 @@ func _build_battle_layout() -> void:
 
 	# Row 3: Bespoke Forged-Iron Bottom Hand Console (236px)
 	var bottom_dock: MarginContainer = MarginContainer.new()
+	bottom_dock.z_index = Z_BOTTOM_HUD
 	bottom_dock.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom_dock.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	bottom_dock.offset_top = -236.0
@@ -282,6 +311,7 @@ func _build_battle_layout() -> void:
 	bottom_dock.add_theme_constant_override("margin_right", 10)
 	bottom_dock.add_theme_constant_override("margin_bottom", 4)
 	_battle_root.add_child(bottom_dock)
+	_bottom_dock = bottom_dock
 
 	var bottom_hb: HBoxContainer = HBoxContainer.new()
 	bottom_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -541,50 +571,98 @@ func _refresh_hud_textures() -> void:
 func _build_floating_tooltip() -> void:
 	_tooltip_panel = PanelContainer.new()
 	_tooltip_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tooltip_panel.z_index = 68
+	_tooltip_panel.clip_contents = true
+	_tooltip_panel.anchor_left = 0.0
+	_tooltip_panel.anchor_top = 0.0
+	_tooltip_panel.anchor_right = 0.0
+	_tooltip_panel.anchor_bottom = 0.0
+	_tooltip_panel.z_index = Z_TOOLTIP
 	_tooltip_panel.visible = false
-	_tooltip_panel.custom_minimum_size = Vector2(200.0, 0.0)
+	_tooltip_panel.custom_minimum_size = Vector2(120.0, 28.0)
 	_tooltip_panel.add_theme_stylebox_override("panel", UiTheme.make_tooltip_box(UiTheme.COL_BORDER))
 	add_child(_tooltip_panel)
 
+	# Plain Control decouples PanelContainer minimum_size from hidden Label's 0-width autowrap height.
+	_tooltip_inner = Control.new()
+	_tooltip_inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_inner.clip_contents = true
+	_tooltip_inner.custom_minimum_size = Vector2(228.0, 24.0)
+	_tooltip_panel.add_child(_tooltip_inner)
+
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	vb.add_theme_constant_override("separation", 3)
-	_tooltip_panel.add_child(vb)
+	_tooltip_inner.add_child(vb)
 
 	_tooltip_title = _make_hud_lbl("", 12, UiTheme.COL_GOLD)
 	_tooltip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tooltip_title.clip_text = true
 	vb.add_child(_tooltip_title)
 
 	_tooltip_body = _make_hud_lbl("", 11, UiTheme.COL_TEXT)
 	_tooltip_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tooltip_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tooltip_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_tooltip_body)
+
+
+func _measure_tooltip_text_h(txt: String, max_w: float, font_sz: int) -> float:
+	if txt == "":
+		return 0.0
+	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
+	if font != null:
+		var msz: Vector2 = font.get_multiline_string_size(
+			txt,
+			HORIZONTAL_ALIGNMENT_LEFT,
+			max_w,
+			font_sz,
+			-1,
+			TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_GRAPHEME_BOUND
+		)
+		if msz.y > 0.0:
+			return msz.y
+	var lines: PackedStringArray = txt.split("\n")
+	var total: int = 0
+	var chars_per_line: int = maxi(8, int(floor(max_w / maxf(8.0, float(font_sz) * 0.95))))
+	for line: String in lines:
+		total += int(ceil(float(maxi(1, line.length())) / float(chars_per_line)))
+	return float(maxi(1, total)) * float(font_sz + 5)
 
 
 func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect2, beside: bool = false) -> void:
 	if title == "" or _dragging_card_id != -1:
 		_tooltip_panel.visible = false
 		return
+	var tw: float = 256.0 if body != "" else clampf(float(title.length()) * 13.0 + 36.0, 128.0, 228.0)
+	var inner_w: float = maxf(96.0, tw - 24.0)
+	var title_h: float = maxf(18.0, _measure_tooltip_text_h(title, inner_w, 12))
+	var body_h: float = (_measure_tooltip_text_h(body, inner_w, 11) + 6.0) if body != "" else 0.0
+	var content_h: float = clampf(title_h + (3.0 + body_h if body != "" else 0.0), 18.0, 272.0)
+	var th: float = clampf(content_h + 20.0, 36.0, 296.0)
+
 	_tooltip_title.text = title
 	_tooltip_title.add_theme_color_override("font_color", accent)
 	_tooltip_body.text = body
 	_tooltip_body.visible = (body != "")
 	_tooltip_panel.add_theme_stylebox_override("panel", UiTheme.make_tooltip_box(accent))
+	_tooltip_inner.custom_minimum_size = Vector2(inner_w, content_h)
+	_tooltip_panel.custom_minimum_size = Vector2(tw, th)
+	_tooltip_panel.size = Vector2(tw, th)
 	_tooltip_panel.visible = true
+
 	var vp_sz: Vector2 = get_viewport_rect().size
-	var tw: float = 246.0 if body != "" else 150.0
-	var line_n: int = body.count("\n") + 1 if body != "" else 0
-	var th: float = (34.0 + float(line_n) * 17.0) if body != "" else 38.0
 	if beside:
-		# Unit detail panel sits beside the unit and flips to the LEFT for units on the right half.
+		# Unit detail panel sits beside the unit and flips to the LEFT for units on the right half;
+		# never extends into the bottom hand console.
 		var flip_left: bool = anchor_rect.get_center().x > vp_sz.x * 0.5
 		var bx: float = (anchor_rect.position.x - tw - 10.0) if flip_left else (anchor_rect.end.x + 10.0)
 		bx = clampf(bx, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
-		var by: float = clampf(anchor_rect.position.y + 8.0, 172.0, maxf(172.0, vp_sz.y - th - 12.0))
+		var safe_max_y: float = maxf(172.0, vp_sz.y - 244.0 - th)
+		var by: float = clampf(anchor_rect.position.y + 6.0, 172.0, safe_max_y)
 		_tooltip_panel.set_meta("flipped_left", flip_left)
 		_tooltip_panel.position = Vector2(bx, by)
-		_tooltip_panel.size = Vector2(tw, 0.0)
 		return
 	_tooltip_panel.set_meta("flipped_left", false)
 	var px: float = clampf(anchor_rect.position.x + (anchor_rect.size.x - tw) * 0.5, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
@@ -592,7 +670,6 @@ func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect
 	if py + th > vp_sz.y - 12.0:
 		py = maxf(60.0, anchor_rect.position.y - th - 8.0)
 	_tooltip_panel.position = Vector2(px, py)
-	_tooltip_panel.size = Vector2(tw, 0.0)
 
 
 func _hide_tooltip() -> void:
@@ -620,6 +697,7 @@ func _process(delta: float) -> void:
 
 func _build_setup_overlay() -> void:
 	_setup_overlay = PanelContainer.new()
+	_setup_overlay.z_index = Z_SETUP_OVERLAY
 	_setup_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_setup_overlay.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.03, 0.04, 0.07, 0.90), Color.TRANSPARENT, 0, 0, 24, 24))
 	add_child(_setup_overlay)
@@ -711,6 +789,7 @@ func _build_setup_overlay() -> void:
 
 func _build_result_overlay() -> void:
 	_result_overlay = PanelContainer.new()
+	_result_overlay.z_index = Z_RESULT_OVERLAY
 	_result_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_result_overlay.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.03, 0.04, 0.07, 0.90), Color.TRANSPARENT, 0, 0, 24, 24))
 	_result_overlay.visible = false
@@ -766,7 +845,7 @@ func _build_log_overlay() -> void:
 	_log_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_log_overlay.add_theme_stylebox_override("panel", UiTheme.make_box(Color(0.03, 0.04, 0.07, 0.90), Color.TRANSPARENT, 0, 0, 32, 32))
 	_log_overlay.visible = false
-	z_index = 55
+	_log_overlay.z_index = Z_LOG_OVERLAY
 	add_child(_log_overlay)
 
 	var box: PanelContainer = PanelContainer.new()
@@ -828,13 +907,18 @@ func _on_cfg_or_menu_pressed() -> void:
 
 
 func _open_setup_modal() -> void:
+	_playback_generation += 1
+	_skip_enemy_wait = false
 	ui_mode = "setup"
 	_dragging_card_id = -1
+	_card_preview.z_index = Z_CARD_PREVIEW
 	_card_preview.hide_preview()
 	_hide_tooltip()
+	if _stage != null:
+		_stage.clear_hover_and_effects()
 	if _headline_pill != null:
 		_headline_pill.visible = false
-	vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
+	vfx.clear_transient()
 	vfx.set_overdrive_visual(false, juice.reduce_flash)
 	_setup_overlay.visible = true
 	_result_overlay.visible = false
@@ -898,6 +982,7 @@ func _open_full_deck_viewer() -> void:
 
 
 func _on_sub_overlay_closed() -> void:
+	_card_preview.z_index = Z_CARD_PREVIEW
 	_card_preview.hide_preview()
 	var blocked: bool = (_setup_overlay.visible or _result_overlay.visible or _log_overlay.visible or _pile_viewer.visible or _settings_overlay.visible)
 	_set_battle_interactive(not blocked)
@@ -926,6 +1011,8 @@ func _close_log_overlay() -> void:
 
 
 func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> void:
+	_playback_generation += 1
+	_skip_enemy_wait = false
 	_external_mode = true
 	run_mode = bool(meta_info.get("run_mode", false))
 	_meta_shards = int(meta_info.get("shards", 0))
@@ -941,6 +1028,8 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 	_hover_stage_tile = -1
 	ui_mode = "normal"
 	_refresh_hud_textures()
+	if _stage != null:
+		_stage.clear_hover_and_effects()
 	if _headline_pill != null:
 		_headline_pill.visible = false
 	if _setup_overlay != null:
@@ -954,7 +1043,7 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 	if _settings_overlay != null:
 		_settings_overlay.visible = false
 	if vfx != null:
-		vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
+		vfx.clear_transient()
 	_set_battle_interactive(true)
 	refresh_all(false)
 	_last_player_hp = engine.state.player_hp
@@ -963,6 +1052,8 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 
 
 func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_built_deck: bool = false) -> void:
+	_playback_generation += 1
+	_skip_enemy_wait = false
 	run_mode = false
 	_external_mode = false
 	_full_deck_entries = []
@@ -986,6 +1077,8 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 	ui_mode = "normal"
 	_meta_node_label = str(gd.get_encounter(encounter_id).get("name", encounter_id))
 	_refresh_hud_textures()
+	if _stage != null:
+		_stage.clear_hover_and_effects()
 	if _headline_pill != null:
 		_headline_pill.visible = false
 	_setup_overlay.visible = false
@@ -993,7 +1086,7 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 	_log_overlay.visible = false
 	_pile_viewer.visible = false
 	_settings_overlay.visible = false
-	vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
+	vfx.clear_transient()
 	_set_battle_interactive(true)
 	refresh_all(false)
 	_last_player_hp = engine.state.player_hp
@@ -1173,8 +1266,10 @@ func _on_hand_card_hovered_view(cv: CardView, entering: bool) -> void:
 
 func _on_preview_def_hovered(card_id: String, muts: Array[String], anchor_rect: Rect2, entering: bool) -> void:
 	if not entering:
+		_card_preview.z_index = Z_CARD_PREVIEW
 		_card_preview.hide_preview()
 		return
+	_card_preview.z_index = (Z_PILE_VIEWER + 2) if (_pile_viewer != null and _pile_viewer.visible) else Z_CARD_PREVIEW
 	var el: String = engine.state.current_element if engine != null else ""
 	_card_preview.show_for_card_def(card_id, muts, gd, anchor_rect, get_viewport_rect().size, el)
 
@@ -1264,7 +1359,12 @@ func _input(event: InputEvent) -> void:
 
 
 func handle_tile_click(tile_idx: int) -> void:
-	if engine == null or ui_mode != "targeting":
+	if engine == null:
+		return
+	if ui_mode == "enemy_turn":
+		_skip_enemy_wait = true
+		return
+	if ui_mode != "targeting":
 		return
 	var ci: CardInstance = engine.state.get_card_in_hand(selected_card_id)
 	if ci == null:
@@ -1331,22 +1431,43 @@ func handle_end_turn_button() -> void:
 
 
 func handle_confirm_end_turn() -> void:
-	if engine == null:
+	if engine == null or ui_mode == "enemy_turn" or ui_mode == "result":
 		return
+	# Snapshot pre-enemy-turn HUD values so the UI does not teleport straight to final turn-end numbers.
+	var pre_snap: Dictionary = _capture_pre_enemy_snapshot()
 	var res: Dictionary = engine.end_turn(pending_discards)
 	pending_discards = []
 	selected_card_id = -1
 	_dragging_card_id = -1
+	_card_preview.hide_preview()
+	_hide_tooltip()
 	vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
 	if not bool(res.get("ok", false)):
 		_show_transient_headline("结束回合失败: %s" % _reason_cn(str(res.get("reason", ""))), 1.8)
 		ui_mode = "normal"
 		refresh_all()
 		return
+	var evs: Array[Dictionary] = engine.drain_visual_events()
+	var has_enemy_steps: bool = false
+	for ev: Dictionary in evs:
+		if str(ev.get("type", "")) == "enemy_action_start":
+			has_enemy_steps = true
+			break
+	var run_async: bool = has_enemy_steps and is_inside_tree() and (DisplayServer.get_name() != "headless" or force_enemy_turn_playback_for_test)
+	if run_async:
+		_playback_generation += 1
+		var gen: int = _playback_generation
+		_skip_enemy_wait = false
+		ui_mode = "enemy_turn"
+		_show_transient_headline("敌方依次行动中（按 Space / Enter 或点击空白舞台加速）", 0.0, true)
+		_end_turn_btn.set_mode("敌方行动", "...", "idle")
+		_cancel_btn.visible = false
+		_play_enemy_turn_sequence(evs, pre_snap, gen)
+		return
+
 	ui_mode = "normal"
 	if _headline_pill != null:
 		_headline_pill.visible = false
-	var evs: Array[Dictionary] = engine.drain_visual_events()
 	refresh_all(true)
 	_stage.play_visual_events(evs, vfx, juice, sfx)
 	if engine.state.result == "ongoing":
@@ -1356,6 +1477,201 @@ func handle_confirm_end_turn() -> void:
 	_check_result_modal()
 	if ui_mode == "normal":
 		_focus_default_battle_control()
+
+
+func _capture_pre_enemy_snapshot() -> Dictionary:
+	var st: BattleState = engine.state
+	var enemies_map: Dictionary = {}
+	for e: Dictionary in st.get_alive_enemies():
+		var uid: int = int(e.get("uid", -1))
+		enemies_map[uid] = {
+			"hp": int(e.get("hp", 0)),
+			"max_hp": int(e.get("max_hp", 1)),
+			"shield": int(e.get("shield", 0)),
+			"tile": int(e.get("tile", 0)),
+			"alive": true,
+		}
+	return {
+		"player_hp": st.player_hp,
+		"player_max_hp": st.player_max_hp,
+		"player_shield": st.player_shield,
+		"player_tile": st.player_tile,
+		"enemies": enemies_map,
+	}
+
+
+func _apply_incremental_hud_snapshot(snap: Dictionary, acting_uid: int) -> void:
+	if engine == null:
+		return
+	var p_hp: int = int(snap.get("player_hp", engine.state.player_hp))
+	var p_max: int = maxi(1, int(snap.get("player_max_hp", engine.state.player_max_hp)))
+	var p_sh: int = int(snap.get("player_shield", engine.state.player_shield))
+	var p_tile: int = int(snap.get("player_tile", engine.state.player_tile))
+	if _hp_bar != null:
+		_hp_bar.max_value = float(p_max)
+		_hp_bar.value = float(p_hp)
+		_hp_lbl.text = "%d / %d" % [p_hp, p_max]
+	if _shield_chip != null:
+		_shield_chip.visible = (p_sh > 0 or engine.state.shield_blocked_until_turn_start)
+		_shield_num_lbl.text = "!" if engine.state.shield_blocked_until_turn_start else str(p_sh)
+	if _ui_player_hp_bar != null:
+		_ui_player_hp_bar.max_value = float(p_max)
+		_ui_player_hp_bar.value = float(p_hp)
+		_ui_player_hp_lbl.text = "%d / %d" % [p_hp, p_max]
+		var row_n: Array[String] = ["后排", "中排", "前排"]
+		var pyy: int = clampi(engine.state.tile_y(p_tile), 0, 2)
+		_ui_player_stats_lbl.text = "盾 %d%s · 过载 %d%% · 闪避 %d · 站位(%d,%d)%s" % [
+			p_sh, "(禁)" if engine.state.shield_blocked_until_turn_start else "",
+			int(floor(float(engine.state.overload) / 100.0)), engine.state.player_dodge,
+			engine.state.tile_x(p_tile), pyy, row_n[pyy],
+		]
+	var enemies_map: Dictionary = snap.get("enemies", {}) as Dictionary
+	for ref: Dictionary in _ui_enemy_row_refs:
+		var r_uid: int = int(ref.get("uid", -1))
+		var name_l: Label = ref.get("name") as Label
+		var hp_l: Label = ref.get("hp") as Label
+		var bar_p: ProgressBar = ref.get("bar") as ProgressBar
+		if name_l != null and is_instance_valid(name_l):
+			name_l.add_theme_color_override("font_color", UiTheme.COL_GOLD if r_uid == acting_uid else Color("#F7E6D8"))
+		if enemies_map.has(r_uid):
+			var es: Dictionary = enemies_map[r_uid] as Dictionary
+			var ehp: int = int(es.get("hp", 0))
+			var emax: int = maxi(1, int(es.get("max_hp", 1)))
+			var esh: int = int(es.get("shield", 0))
+			if bar_p != null and is_instance_valid(bar_p):
+				bar_p.max_value = float(emax)
+				bar_p.value = float(ehp)
+			if hp_l != null and is_instance_valid(hp_l):
+				hp_l.text = "%d / %d%s" % [ehp, emax, ("  盾 %d" % esh) if esh > 0 else ""]
+
+
+func _wait_skippable(seconds: float, gen: int) -> bool:
+	if _playback_generation != gen or not is_inside_tree():
+		return false
+	if _skip_enemy_wait:
+		await get_tree().process_frame
+		return _playback_generation == gen and is_inside_tree()
+	var step_s: float = 0.03
+	var elapsed: float = 0.0
+	while elapsed < seconds:
+		if _playback_generation != gen or not is_inside_tree():
+			return false
+		if _skip_enemy_wait:
+			break
+		var dt: float = minf(step_s, seconds - elapsed)
+		if DisplayServer.get_name() == "headless":
+			await get_tree().process_frame
+			elapsed += step_s
+		else:
+			await get_tree().create_timer(dt, true, false, true).timeout
+			elapsed += dt
+	return _playback_generation == gen and is_inside_tree()
+
+
+func _play_enemy_turn_sequence(evs: Array[Dictionary], pre_snap: Dictionary, gen: int) -> void:
+	# Partition visual events into sequential per-enemy groups + post-enemy EoT events
+	var groups: Array[Dictionary] = []
+	var post_events: Array[Dictionary] = []
+	var cur_group: Dictionary = {}
+	for ev: Dictionary in evs:
+		var t: String = str(ev.get("type", ""))
+		if t == "enemy_action_start":
+			cur_group = { "start": ev, "events": [] as Array[Dictionary], "end": {} }
+			groups.append(cur_group)
+		elif t == "enemy_action_end":
+			if not cur_group.is_empty():
+				cur_group["end"] = ev
+				cur_group = {}
+		elif not cur_group.is_empty():
+			(cur_group["events"] as Array[Dictionary]).append(ev)
+		else:
+			post_events.append(ev)
+
+	var running_snap: Dictionary = pre_snap.duplicate(true)
+	var enemies_snap: Dictionary = running_snap.get("enemies", {}) as Dictionary
+
+	for g: Dictionary in groups:
+		if _playback_generation != gen or not is_inside_tree():
+			return
+		var start_ev: Dictionary = g["start"] as Dictionary
+		var group_evs: Array[Dictionary] = g["events"] as Array[Dictionary]
+		var end_ev: Dictionary = g["end"] as Dictionary
+		var euid: int = int(start_ev.get("uid", -1))
+		var ename: String = str(start_ev.get("enemy_name", ""))
+		var act_name: String = str(start_ev.get("action_name", "行动"))
+		var is_pursuit: bool = bool(start_ev.get("is_pursuit", false))
+		var intent_tiles: Array[int] = []
+		for t_var: Variant in (start_ev.get("intent_tiles", []) as Array):
+			intent_tiles.append(int(t_var))
+		var move_dest: int = -1
+		for gev: Dictionary in group_evs:
+			if str(gev.get("type", "")) == "enemy_move":
+				move_dest = int(gev.get("to_tile", -1))
+		var bubble: String = "%s · %s" % [ename, act_name]
+		_stage.set_active_enemy_highlight(euid, intent_tiles, bubble, is_pursuit, move_dest)
+		_apply_incremental_hud_snapshot(running_snap, euid)
+
+		if not await _wait_skippable(0.20, gen):
+			return
+
+		var combo: int = 0
+		for gev: Dictionary in group_evs:
+			if _playback_generation != gen or not is_inside_tree():
+				return
+			var gt: String = str(gev.get("type", ""))
+			# Skip redundant generic "move" event when enemy_move already animates the enemy
+			if gt == "move" and str(gev.get("kind", "")) == "enemy":
+				continue
+			if gt == "move" and str(gev.get("kind", "")) == "player":
+				_stage.animate_token_move_to_tile("player", int(gev.get("to_tile", running_snap["player_tile"])), 0.18)
+				running_snap["player_tile"] = int(gev.get("to_tile", running_snap["player_tile"]))
+			_stage.play_single_visual_event(gev, vfx, juice, sfx, combo)
+			combo += 1
+
+		# Merge incremental snapshot from end_ev (or last event with snapshot fields)
+		var snap_src: Dictionary = end_ev if not end_ev.is_empty() else start_ev
+		if snap_src.has("player_hp"):
+			running_snap["player_hp"] = int(snap_src.get("player_hp", running_snap["player_hp"]))
+			running_snap["player_shield"] = int(snap_src.get("player_shield", running_snap["player_shield"]))
+			running_snap["player_tile"] = int(snap_src.get("player_tile", running_snap["player_tile"]))
+		if enemies_snap.has(euid) and snap_src.has("enemy_hp"):
+			var es: Dictionary = enemies_snap[euid] as Dictionary
+			es["hp"] = int(snap_src.get("enemy_hp", es["hp"]))
+			es["shield"] = int(snap_src.get("enemy_shield", es["shield"]))
+			es["tile"] = int(snap_src.get("enemy_tile", es["tile"]))
+			es["alive"] = bool(snap_src.get("enemy_alive", true))
+		_apply_incremental_hud_snapshot(running_snap, euid)
+
+		if not await _wait_skippable(0.26, gen):
+			return
+
+		_stage.clear_active_enemy_highlight()
+		if not await _wait_skippable(0.10, gen):
+			return
+
+	if _playback_generation != gen or not is_inside_tree():
+		return
+
+	_stage.clear_active_enemy_highlight()
+	_stage.clear_preview_tile_effects()
+	_skip_enemy_wait = false
+	ui_mode = "normal"
+	if _headline_pill != null:
+		_headline_pill.visible = false
+	refresh_all(true)
+	if not post_events.is_empty():
+		_stage.play_visual_events(post_events, vfx, juice, sfx)
+	if engine.state.result == "ongoing":
+		sfx.play("card_draw", -10.0)
+		sfx.play("turn_start", -10.0)
+		vfx.show_phase_banner("第 %d 回合 · %s" % [engine.state.turn, str(gd.get_weather(engine.state.current_weather_id).get("name", ""))], UiTheme.weather_badge_color(engine.state.current_weather_id))
+	_check_result_modal()
+	if ui_mode == "normal":
+		_focus_default_battle_control()
+
+
+func _exit_tree() -> void:
+	_playback_generation += 1
 
 
 func _on_cancel_action() -> void:
@@ -1394,6 +1710,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		var ek: InputEventKey = event as InputEventKey
 		if not ek.pressed or ek.echo:
 			return
+		if ui_mode == "enemy_turn":
+			if ek.keycode == KEY_SPACE or ek.keycode == KEY_ENTER or ek.keycode == KEY_KP_ENTER:
+				_skip_enemy_wait = true
+				get_viewport().set_input_as_handled()
+			return
 		if ek.keycode == KEY_ESCAPE:
 			_on_cancel_action()
 			get_viewport().set_input_as_handled()
@@ -1421,12 +1742,17 @@ func _unhandled_input(event: InputEvent) -> void:
 func _check_result_modal() -> void:
 	if engine == null or engine.state.result == "ongoing":
 		return
+	_playback_generation += 1
+	_skip_enemy_wait = false
 	ui_mode = "result"
+	_card_preview.z_index = Z_CARD_PREVIEW
 	_card_preview.hide_preview()
 	_hide_tooltip()
+	if _stage != null:
+		_stage.clear_hover_and_effects()
 	if _headline_pill != null:
 		_headline_pill.visible = false
-	vfx.set_aim_arrow(false, Vector2.ZERO, Vector2.ZERO, UiTheme.COL_TARGET)
+	vfx.clear_transient()
 	var st: BattleState = engine.state
 	var is_win: bool = (st.result == "victory")
 	sfx.play("victory" if is_win else "defeat", -6.0)
@@ -1440,6 +1766,7 @@ func _check_result_modal() -> void:
 		st.stats_overdrives, st.stats_collisions, st.stats_reactions,
 		st.stats_red_box_hit, st.stats_red_box_dodged, st.stats_shifts,
 	]
+	_result_overlay.z_index = Z_RESULT_OVERLAY
 	_result_overlay.visible = true
 	_set_battle_interactive(false)
 	_result_new_btn.grab_focus()
@@ -1740,6 +2067,7 @@ func _build_unit_info_bar() -> void:
 	# Left: player core panel
 	_ui_player_panel = PanelContainer.new()
 	_ui_player_panel.name = "UnitInfoPlayer"
+	_ui_player_panel.z_index = Z_TOP_HUD
 	_ui_player_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_player_panel.clip_contents = true
 	_ui_player_panel.anchor_left = 0.0
@@ -1784,6 +2112,7 @@ func _build_unit_info_bar() -> void:
 	# Right: enemy roster (one row per enemy)
 	_ui_enemy_panel = PanelContainer.new()
 	_ui_enemy_panel.name = "UnitInfoEnemies"
+	_ui_enemy_panel.z_index = Z_TOP_HUD
 	_ui_enemy_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui_enemy_panel.clip_contents = true
 	_ui_enemy_panel.anchor_left = 1.0
@@ -1892,7 +2221,7 @@ func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
 	bar.value = float(int(e.get("hp", 0)))
 	var sh: int = int(e.get("shield", 0))
 	hp_lbl.text = "%d / %d%s" % [int(e.get("hp", 0)), int(e.get("max_hp", 1)), ("  盾 %d" % sh) if sh > 0 else ""]
-	_ui_enemy_row_refs.append({ "uid": int(e.get("uid", -1)), "avatar": av, "name": name_lbl, "intent": intent_lbl, "hp": hp_lbl })
+	_ui_enemy_row_refs.append({ "uid": int(e.get("uid", -1)), "avatar": av, "name": name_lbl, "intent": intent_lbl, "hp": hp_lbl, "bar": bar })
 	return row
 
 

@@ -69,6 +69,7 @@ var _dying: bool = false
 var hud_hidden: bool = true
 var _occlusion_alpha: float = 1.0
 var _fade_tween: Tween = null
+var _acting_highlight: bool = false
 
 
 static func _get_shared_mesh() -> ArrayMesh:
@@ -166,6 +167,18 @@ func set_occlusion_fade(alpha: float) -> void:
 
 func get_occlusion_alpha() -> float:
 	return _occlusion_alpha
+
+
+func set_acting_highlight(active: bool) -> void:
+	_acting_highlight = active
+	queue_redraw()
+
+
+func set_shield_preview(new_shield: int) -> void:
+	_shield = maxi(0, new_shield)
+	if _bot_panel != null:
+		_bot_panel.queue_redraw()
+	queue_redraw()
 
 
 static func range_pattern_cn(pattern: String) -> String:
@@ -303,7 +316,7 @@ func _build_overlays() -> void:
 	_intent_crest = Control.new()
 	_intent_crest.name = "IntentCrest"
 	_intent_crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_intent_crest.z_index = 6
+	_intent_crest.z_index = 2
 	_intent_crest.visible = false
 	_intent_crest.draw.connect(_draw_intent_crest)
 	add_child(_intent_crest)
@@ -311,7 +324,7 @@ func _build_overlays() -> void:
 	# Clean sculpted under-foot Health Bar & Shield Crest strip
 	_bot_panel = Control.new()
 	_bot_panel.name = "BottomInfo"
-	_bot_panel.z_index = 5
+	_bot_panel.z_index = 1
 	_bot_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bot_panel.draw.connect(_draw_bot_hud)
 	add_child(_bot_panel)
@@ -1128,6 +1141,16 @@ func _draw() -> void:
 		for ti: int in range(6):
 			var ta: float = _anim_t * 0.8 + float(ti) * TAU / 6.0
 			draw_circle(Vector2(cos(ta), sin(ta)) * sr, 3.4, Color(0.85, 1.4, 2.0, 0.85 * sp))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+	# 5. Acting-enemy focus spotlight ring during sequential enemy playback
+	if _acting_highlight and entity_kind == "enemy":
+		var ar: float = foot_r * 1.44 + sin(_anim_t * 7.5) * 3.0
+		draw_set_transform(Vector2(cx, foot_y - 1.0), 0.0, Vector2(1.0, 0.28))
+		draw_circle(Vector2.ZERO, ar, Color(1.0, 0.42, 0.18, 0.16))
+		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 40, Color(1.75, 0.85, 0.28, 0.94), 3.4, true)
+		draw_arc(Vector2.ZERO, ar * 0.82, _anim_t * 2.4, _anim_t * 2.4 + PI * 1.4, 28, Color(1.85, 0.34, 0.24, 0.86), 2.4, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
