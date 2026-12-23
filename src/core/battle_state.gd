@@ -4,6 +4,7 @@ extends RefCounted
 var gd: GameData = null
 var rng: BattleRng = null
 var encounter_id: String = ""
+var backdrop_override: String = ""
 var starter_core_id: String = ""
 var modules: Array[String] = []
 

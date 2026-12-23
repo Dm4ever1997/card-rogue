@@ -116,7 +116,12 @@ static func _ensure_frame_layout_loaded() -> void:
 		_frame_cavities[ft] = Rect2(lx, ty, maxf(0.1, rx - lx), maxf(0.1, by - ty))
 
 
-static func get_backdrop_for_encounter(gd: GameData, encounter_id: String) -> Texture2D:
+static func get_backdrop_for_encounter(gd: GameData, encounter_id: String, backdrop_override: String = "") -> Texture2D:
+	if backdrop_override != "":
+		var ov_path: String = backdrop_override if backdrop_override.begins_with("res://") else ("res://assets/prologue/battle_bg/%s.png" % backdrop_override)
+		var ov_tex: Texture2D = _load_tex(ov_path)
+		if ov_tex != null:
+			return ov_tex
 	var edef: Dictionary = gd.get_encounter(encounter_id) if gd != null else {}
 	var zone: int = int(roundf(float(edef.get("zone", 1))))
 	var pool: String = str(edef.get("weather_pool", ""))

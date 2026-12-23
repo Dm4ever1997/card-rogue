@@ -54,17 +54,15 @@ static func _load_bundled_font(path: String) -> Font:
 	var f: Font = null
 	if ResourceLoader.exists(path):
 		f = ResourceLoader.load(path) as Font
+	if f != null:
+		if f is FontFile:
+			(f as FontFile).allow_system_fallback = false
+		return f
 	var fbs: Array[Font] = _get_system_fallbacks()
-	if f == null:
-		push_warning("UiTheme: bundled font missing: %s" % path)
-		if not fbs.is_empty():
-			return fbs[0]
-		return ThemeDB.fallback_font
+	push_warning("UiTheme: bundled font missing: %s" % path)
 	if not fbs.is_empty():
-		var chain: Array[Font] = []
-		chain.assign(fbs)
-		f.fallbacks = chain
-	return f
+		return fbs[0]
+	return ThemeDB.fallback_font
 
 
 ## Only system fonts whose resolved file really exists are used (never an empty / missing path).

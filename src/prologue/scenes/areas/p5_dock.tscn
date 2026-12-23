@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/prologue/world/area_p5_dock.gd" id="1_p5"]
+
+[node name="AreaP5Dock" type="Node2D"]
+script = ExtResource("1_p5")

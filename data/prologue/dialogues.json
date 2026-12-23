@@ -97,12 +97,12 @@
       "nodes": [
         {
           "speaker": "门房老李",
-          "portrait_id": "",
+          "portrait_id": "old_li",
           "text": "417？今天别往东口凑。管理局的人来得比平时早了两个钟头。"
         },
         {
           "speaker": "门房老李",
-          "portrait_id": "",
+          "portrait_id": "old_li",
           "text": "带队的是凡恩中队长。上回他们封 312 号工程那条旧管线时，也是这副阵仗。"
         }
       ]
@@ -476,7 +476,7 @@
       "nodes": [
         {
           "speaker": "老板",
-          "portrait_id": "",
+          "portrait_id": "merchant",
           "text": "要卡？光铸点。别问新货，我今天只摆这四张。"
         }
       ]
@@ -744,7 +744,7 @@
       "nodes": [
         {
           "speaker": "孩子",
-          "portrait_id": "",
+          "portrait_id": "child",
           "text": "一、二、三……今天又灭了三盏。"
         },
         {
@@ -754,7 +754,7 @@
         },
         {
           "speaker": "孩子",
-          "portrait_id": "",
+          "portrait_id": "child",
           "text": "数星星。妈妈说那是星星。可星星不会灭。灯灭一盏，上面就少一个人。"
         },
         {
@@ -764,7 +764,7 @@
         },
         {
           "speaker": "孩子",
-          "portrait_id": "",
+          "portrait_id": "child",
           "text": "不知道。广播里说的。——给你，背面画着一排灯。"
         }
       ]
@@ -825,7 +825,7 @@
       "nodes": [
         {
           "speaker": "维修工",
-          "portrait_id": "",
+          "portrait_id": "worker",
           "text": "第九层天幕校准，亮度下调；封闭继续。"
         },
         {
@@ -835,7 +835,7 @@
         },
         {
           "speaker": "维修工",
-          "portrait_id": "",
+          "portrait_id": "worker",
           "text": "不是我在修。是上面的人在修我们。"
         },
         {
@@ -852,7 +852,7 @@
       "nodes": [
         {
           "speaker": "情报商",
-          "portrait_id": "",
+          "portrait_id": "merchant",
           "text": "买星星吗？真正的星星。"
         },
         {
@@ -862,7 +862,7 @@
         },
         {
           "speaker": "情报商",
-          "portrait_id": "",
+          "portrait_id": "merchant",
           "text": "原来有。后来有人把星图买走了，只留下灯。"
         },
         {
@@ -872,7 +872,7 @@
         },
         {
           "speaker": "情报商",
-          "portrait_id": "",
+          "portrait_id": "merchant",
           "text": "上面。可能是管理——可能是别的什么。拿着吧，他们不带你走。"
         }
       ]
@@ -923,7 +923,7 @@
       "nodes": [
         {
           "speaker": "船工",
-          "portrait_id": "",
+          "portrait_id": "worker",
           "text": "第七号……别让他们找到你……"
         },
         {
@@ -933,7 +933,7 @@
         },
         {
           "speaker": "船工",
-          "portrait_id": "",
+          "portrait_id": "worker",
           "text": "啊？我说……船要修。哪艘？都一样。这根旧燃料棒你拿去。"
         }
       ]

@@ -32,6 +32,10 @@ const BG_GRID: Dictionary = {
 	"bg_zone2_smelter_2d": { "tl": Vector2(0.10, 0.445), "tr": Vector2(0.90, 0.445), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
 	"bg_zone2_gale_shaft_2d": { "tl": Vector2(0.10, 0.465), "tr": Vector2(0.90, 0.465), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
 	"bg_zone3_arbiter_2d": { "tl": Vector2(0.12, 0.43), "tr": Vector2(0.88, 0.43), "bl": Vector2(0.04, 0.665), "br": Vector2(0.96, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_prologue_p2_homes": { "tl": Vector2(0.10, 0.51), "tr": Vector2(0.90, 0.51), "bl": Vector2(0.03, 0.67), "br": Vector2(0.97, 0.67), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_prologue_p4_market": { "tl": Vector2(0.10, 0.405), "tr": Vector2(0.90, 0.405), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_prologue_p5_dock": { "tl": Vector2(0.10, 0.405), "tr": Vector2(0.90, 0.405), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_prologue_p6_launch": { "tl": Vector2(0.10, 0.52), "tr": Vector2(0.90, 0.52), "bl": Vector2(0.03, 0.67), "br": Vector2(0.97, 0.67), "v": [0.0, 0.30, 0.63, 1.0] },
 }
 const BG_GRID_DEFAULT: Dictionary = { "tl": Vector2(0.10, 0.42), "tr": Vector2(0.90, 0.42), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] }
 
@@ -465,7 +469,7 @@ func sync_from_state(
 	var lighting: Dictionary = _zone_lighting(zone_num, wid)
 
 	if _bg_rect != null:
-		_bg_rect.texture = ArtRegistry.get_backdrop_for_encounter(state.gd, state.encounter_id)
+		_bg_rect.texture = ArtRegistry.get_backdrop_for_encounter(state.gd, state.encounter_id, state.backdrop_override)
 	if _bg_mat != null:
 		var w_tint: Color = Color.WHITE
 		var w_mix: float = 0.0
@@ -1289,7 +1293,7 @@ func _draw_stage_overlay() -> void:
 		var corners: Array[Vector2] = _grid_corners()
 		_stage_overlay.draw_polyline(PackedVector2Array([corners[0], corners[1], corners[3], corners[2], corners[0]]), Color(1.35, 0.88, 0.24, 0.40 * pulse_oc), 2.5, true)
 
-	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
+	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else UiTheme.get_ui_font()
 
 	# Perspective floor tiles: whisper-thin brass seams on the painted steel plates, danger / legal fills.
 	for i: int in range(GRID_SIZE):
@@ -1356,7 +1360,7 @@ func _draw_stage_overlay() -> void:
 func _draw_front_terrain_fx() -> void:
 	if _front_fx_overlay == null:
 		return
-	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
+	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else UiTheme.get_ui_font()
 	if _state != null:
 		for i: int in range(GRID_SIZE):
 			var te: Dictionary = _preview_tile_overrides[i] if _preview_tile_overrides.has(i) else (_state.tile_effects[i] if i < _state.tile_effects.size() else {})

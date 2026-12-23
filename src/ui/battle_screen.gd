@@ -618,7 +618,7 @@ func _build_floating_tooltip() -> void:
 func _measure_tooltip_text_h(txt: String, max_w: float, font_sz: int) -> float:
 	if txt == "":
 		return 0.0
-	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
+	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else UiTheme.get_ui_font()
 	if font != null:
 		var msz: Vector2 = font.get_multiline_string_size(
 			txt,

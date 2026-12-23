@@ -795,7 +795,7 @@ func _draw() -> void:
 			draw_colored_polygon(band, Color(0.05, 0.04, 0.07, 0.88 * rib_a))
 			draw_line(band[0], band[1], Color(_intro_accent.r * 1.4, _intro_accent.g * 1.4, _intro_accent.b * 1.4, rib_a), 3.0, true)
 			draw_line(band[3], band[2], Color(_intro_accent.r * 1.4, _intro_accent.g * 1.4, _intro_accent.b * 1.4, rib_a), 3.0, true)
-			var font_i: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
+			var font_i: Font = theme.default_font if (theme != null and theme.default_font != null) else UiTheme.get_ui_font()
 			if font_i != null:
 				var fsz_t: int = 30 if _intro_is_boss else 24
 				draw_string(font_i, Vector2(x_slide, band_cy + 4.0), _intro_title, HORIZONTAL_ALIGNMENT_CENTER, w, fsz_t, Color(1.0, 0.96, 0.86, rib_a))

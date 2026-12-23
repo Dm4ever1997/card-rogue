@@ -13,6 +13,7 @@
       "objective_label": "目标：击败治安队核对组",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p2_homes",
         "objective": { "type": "defeat_all", "turns": 0 },
         "enemy_hp_mult_pct": 100,
         "enemy_dmg_mult_pct": 100
@@ -42,6 +43,7 @@
       "objective_label": "目标：击退堵门地头蛇",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p4_market",
         "objective": { "type": "defeat_all", "turns": 0 },
         "enemy_hp_mult_pct": 100,
         "enemy_dmg_mult_pct": 100
@@ -70,6 +72,7 @@
       "objective_label": "目标：击败船坞守卫机",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p5_dock",
         "objective": { "type": "defeat_all", "turns": 0 },
         "enemy_hp_mult_pct": 100,
         "enemy_dmg_mult_pct": 100
@@ -97,6 +100,7 @@
       "objective_label": "目标：撑过 8 回合",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p6_launch",
         "objective": { "type": "survive_turns", "turns": 8 },
         "enemy_hp_mult_pct": 100,
         "boss_hp_mult_pct": 100,
@@ -126,6 +130,7 @@
       "objective_label": "可选：清除失控搬运机",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p4_market",
         "objective": { "type": "defeat_all", "turns": 0 },
         "enemy_hp_mult_pct": 50,
         "enemy_dmg_mult_pct": 70
@@ -151,6 +156,7 @@
       "objective_label": "可选：清除废弃巡逻机",
       "battle_opts": {
         "weather_pool_override": "prologue_calm",
+        "backdrop_override": "bg_prologue_p5_dock",
         "objective": { "type": "defeat_all", "turns": 0 },
         "enemy_hp_mult_pct": 60,
         "enemy_dmg_mult_pct": 75

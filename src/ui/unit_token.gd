@@ -1028,7 +1028,7 @@ func _draw_intent_crest() -> void:
 			ic + Vector2(-1.5, 6.5), ic + Vector2(4.5, -1.0), ic + Vector2(0.5, -1.0),
 		]), UiTheme.COL_GOLD)
 
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiTheme.get_ui_font()
 	if font != null:
 		_intent_crest.draw_string(font, Vector2(36.0, cy + 5.0), _intent_value, HORIZONTAL_ALIGNMENT_CENTER, bg_r.end.x - 38.0, 12, Color("#FFF8EB"))
 
@@ -1057,7 +1057,7 @@ func _draw_shield_badge() -> void:
 	])
 	_shield_badge.draw_colored_polygon(sh_pts, Color("#1D4E89"))
 	_shield_badge.draw_polyline(PackedVector2Array([sh_pts[0], sh_pts[1], sh_pts[2], sh_pts[3], sh_pts[4], sh_pts[5], sh_pts[0]]), Color("#93C5FD"), 1.6, true)
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiTheme.get_ui_font()
 	if font != null:
 		var stxt: String = str(_shield) if _shield < 1000 else ("%.1fk" % (float(_shield) / 1000.0))
 		_shield_badge.draw_string(font, Vector2(0.0, sc.y + 3.0), stxt, HORIZONTAL_ALIGNMENT_CENTER, _shield_badge.size.x, 8, Color("#FFFFFF"))
@@ -1088,7 +1088,7 @@ func _draw_status_gems() -> void:
 	else:
 		badges.append({ "txt": "爆燃" if unit_def_id == "barrel" else "障壁", "col": UiTheme.COL_GOLD })
 
-	var font: Font = ThemeDB.fallback_font
+	var font: Font = UiTheme.get_ui_font()
 	var chip_w: float = 34.0
 	var gap: float = 4.0
 	var total_w: float = float(badges.size()) * chip_w + float(maxi(0, badges.size() - 1)) * gap

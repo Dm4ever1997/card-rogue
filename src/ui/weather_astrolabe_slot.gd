@@ -63,7 +63,7 @@ func _draw() -> void:
 		if _is_overclock:
 			var p: float = 0.65 + 0.35 * sin(_anim_t * 5.2)
 			draw_circle(mc, medal_r + 6.0, Color(col.r * 1.4, col.g * 1.4, col.b * 1.4, 0.22 * p))
-		var font: Font = ThemeDB.fallback_font
+		var font: Font = UiTheme.get_ui_font()
 		if font != null:
 			draw_string(font, Vector2(mc.x + medal_r + 7.0, h * 0.5 - 1.0), _name_short, HORIZONTAL_ALIGNMENT_LEFT, w - mc.x - medal_r - 12.0, 11, col.lerp(Color.WHITE, 0.22))
 			if _mult_tag != "":
@@ -83,7 +83,7 @@ func _draw() -> void:
 	_draw_weather_glyph(mc, medal_r * 0.56, _weather_id, col.lerp(Color.WHITE, 0.20))
 
 	if not _is_current and _badge_tag != "":
-		var font2: Font = ThemeDB.fallback_font
+		var font2: Font = UiTheme.get_ui_font()
 		if font2 != null:
 			draw_string(font2, Vector2(0.0, h - 1.0), _badge_tag, HORIZONTAL_ALIGNMENT_CENTER, w, 8, Color(0.84, 0.78, 0.66, 0.82))
 

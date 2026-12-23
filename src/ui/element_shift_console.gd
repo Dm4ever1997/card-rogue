@@ -171,7 +171,7 @@ class _ElementSwitch extends Control:
 		draw_circle(Vector2(r.end.x - 4.0, r.position.y + 4.0), 1.4, Color(0.75, 0.58, 0.34, 0.7))
 		draw_circle(Vector2(r.end.x - 4.0, r.end.y - 4.0), 1.4, Color(0.75, 0.58, 0.34, 0.7))
 
-		var font: Font = ThemeDB.fallback_font
+		var font: Font = UiTheme.get_ui_font()
 		if font != null:
 			var label_col: Color = Color("#FFF8EB") if (_is_active or _can_shift) else Color("#6E6A61")
 			draw_string(font, Vector2(r.position.x + 31.0, r.position.y + r.size.y * 0.5 + 4.0), UiTheme.element_cn(_elem), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, label_col)

@@ -41,6 +41,7 @@ static func create_battle(
 	st.current_element = str(core.get("default_element", "kinetic"))
 
 	var enc: Dictionary = gd.get_encounter(encounter_id)
+	st.backdrop_override = str(battle_opts.get("backdrop_override", ""))
 	st.player_tile = int(roundf(float(enc.get("player_tile", cfg.get("player_start_tile", 7)))))
 	var wp_override: String = str(battle_opts.get("weather_pool_override", ""))
 	st.weather_pool_id = wp_override if wp_override != "" else str(enc.get("weather_pool", "zone_1"))
