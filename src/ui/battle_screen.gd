@@ -721,7 +721,7 @@ func _build_setup_overlay() -> void:
 	vb.add_theme_constant_override("separation", 10)
 	box.add_child(vb)
 
-	var title: Label = _make_hud_lbl("Card Rogue · 单战实验室", 22, UiTheme.COL_GOLD)
+	var title: Label = _make_hud_lbl("逆熵-候鸟 · 单战实验室", 22, UiTheme.COL_GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(title)
 

@@ -3,6 +3,10 @@
   "default_hero_name": "江渡",
   "default_guide_name": "苏未晞",
   "default_guide_name_alt": "顾晚",
+  "character_ages": {
+    "417": 17,
+    "418": 17
+  },
   "start_area": "p1_pipe",
   "start_spawn": "start",
   "start_core": "furnace",

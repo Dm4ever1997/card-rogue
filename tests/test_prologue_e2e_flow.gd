@@ -297,14 +297,17 @@ func _run_e2e() -> void:
 	await _drain_dialogue(main_node)
 	assert_true(main_node.p_state.is_battle_won("B03"), "B03 victory recorded")
 
-	# Exit P5 -> P6 with point-of-no-return confirmation modal
-	main_node._handle_hotspot("P5-08", { "type": "exit", "target_area": "p6_launch", "target_spawn": "start", "confirm_no_return": true })
-	await process_frame
-	assert_true(main_node.confirm_modal.visible, "P5 -> P6 shows point-of-no-return confirm")
-	main_node._on_confirm_accepted("enter_p6_no_return")
+	# Exit P5 <-> P6 bidirectional before B04 boss showdown
+	main_node._handle_hotspot("P5-08", { "type": "exit", "target_area": "p6_launch", "target_spawn": "from_p5" })
 	await process_frame
 	assert_eq(main_node.p_state.current_area, "p6_launch", "entered P6 Launch Pad")
-	assert_eq(main_node.p_state.can_transition("p6_launch", "p5_dock"), false, "P6 cannot return to P5")
+	assert_eq(main_node.p_state.can_transition("p6_launch", "p5_dock"), true, "P6 can return to P5 for prep before B04")
+	main_node._handle_hotspot("P6-01", { "type": "exit", "target_area": "p5_dock", "target_spawn": "from_p6" })
+	await process_frame
+	assert_eq(main_node.p_state.current_area, "p5_dock", "P6 -> P5 prep return works")
+	main_node._handle_hotspot("P5-08", { "type": "exit", "target_area": "p6_launch", "target_spawn": "from_p5" })
+	await process_frame
+	assert_eq(main_node.p_state.current_area, "p6_launch", "P5 -> P6 re-entry works")
 
 	# ---------------- P6: Pre-supply + B04 Survive 8 Turns + Takeoff Ending ----------------
 	main_node._handle_hotspot("P6-02", { "type": "pre_supply" })

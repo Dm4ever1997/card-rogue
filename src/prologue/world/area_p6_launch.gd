@@ -10,7 +10,8 @@ func _configure_area_meta() -> void:
 	primary_light_radius = 520.0
 	particle_mode = "mist"
 
-	register_spawn("start", Vector2(305.0, 885.0))
+	register_spawn("start", Vector2(350.0, 885.0))
+	register_spawn("from_p5", Vector2(350.0, 885.0))
 	register_spawn("retry_b04", Vector2(930.0, 685.0))
 
 
@@ -46,6 +47,23 @@ func _build_foreground_occluders() -> void:
 
 
 func _build_area_entities() -> void:
+	# Return elevator on arrival pad -> back to P5 Dock (open until B04 boss is won & takeoff begins!)
+	var ret_p5: PrologueMapActor = PrologueMapActor.new()
+	ret_p5.setup_marker_only("P6-01", "exit", "升降机 ← 7F 旧船坞")
+	add_actor("P6-01", Vector2(215.0, 885.0), ret_p5)
+	add_portal(
+		"P6-01",
+		Vector2(215.0, 885.0),
+		"p5_dock",
+		"from_p6",
+		"升降机 ← 7F 旧船坞",
+		"left",
+		"K-7 引擎已点火，无法再退回船坞",
+		52.0,
+		96.0,
+		ret_p5
+	)
+
 	# Hero Vehicle: K-7 Shuttle standing ready on the octagonal launch pad!
 	var k7: PrologueMapActor = PrologueMapActor.new()
 	k7.setup_prop("k7_shuttle", "k7_shuttle.png", "none", 1.0, 0.74)
@@ -75,6 +93,8 @@ func refresh_visual_state(p_state: PrologueStateManager) -> void:
 		return
 	var got_pre: bool = p_state.is_flag_true("p6_pre_supply_claimed")
 	var boss_won: bool = p_state.is_battle_won("B04")
+
+	set_portal_state("P6-01", p_state.can_transition("p6_launch", "p5_dock"))
 
 	var a_418: PrologueMapActor = get_actor("P6-02")
 	if a_418 != null:

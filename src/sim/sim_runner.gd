@@ -31,7 +31,7 @@ func _initialize() -> void:
 	var trials: int = _parse_trials()
 	if trials <= 0:
 		trials = cells.size() * RUNS_PER_BUCKET
-	print("=== Card Rogue Headless Balance Simulator (total battles = %d over %d cells) ===" % [trials, cells.size()])
+	print("=== 逆熵-候鸟 Headless Balance Simulator (total battles = %d over %d cells) ===" % [trials, cells.size()])
 
 	var per_cell: Array[Dictionary] = []
 	for _c: int in range(cells.size()):

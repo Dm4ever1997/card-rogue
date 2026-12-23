@@ -20,7 +20,41 @@ const COL_CRT_BG: Color = Color("#061411")
 const COL_CRT_TEXT: Color = Color("#5CE6A0")
 const COL_CRT_BORDER: Color = Color("#2FA676")
 
+# Optional Wave 2 map icon & branding slots (auto-upgraded when PNG assets exist; graceful vector fallback otherwise)
+const MAP_ICON_PATHS: Dictionary = {
+	"player": "icons/map/map_icon_player.png",
+	"objective": "icons/map/map_icon_objective.png",
+	"portal_open": "icons/map/map_icon_portal_open.png",
+	"portal_locked": "icons/map/map_icon_portal_locked.png",
+	"clue": "icons/map/map_icon_clue.png",
+	"puzzle": "icons/map/map_icon_puzzle.png",
+	"battle_optional": "icons/map/map_icon_battle.png",
+	"shop": "icons/map/map_icon_shop.png",
+}
+
 static var _tex_cache: Dictionary[String, Texture2D] = {}
+
+
+static func load_tex_optional(rel_path: String) -> Texture2D:
+	var full: String = rel_path if rel_path.begins_with("res://") else ("res://assets/prologue/" + rel_path)
+	if _tex_cache.has(full):
+		return _tex_cache[full]
+	if not ResourceLoader.exists(full) and not FileAccess.file_exists(full):
+		return null
+	return load_tex(rel_path)
+
+
+static func load_map_icon(slot_key: String) -> Texture2D:
+	var rel: String = str(MAP_ICON_PATHS.get(slot_key, ""))
+	if rel == "":
+		return null
+	return load_tex_optional(rel)
+
+
+static func load_branding(file_name: String) -> Texture2D:
+	if file_name == "":
+		return null
+	return load_tex_optional("branding/" + file_name)
 
 
 static func load_tex(rel_path: String) -> Texture2D:

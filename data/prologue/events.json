@@ -4,7 +4,7 @@
     {
       "id": "B1",
       "area": "p2_homes",
-      "position": [470, 560],
+      "position": [545, 550],
       "trigger": "proximity",
       "radius": 85,
       "one_shot": true,
@@ -66,7 +66,7 @@
     {
       "id": "C1",
       "area": "p3_bridge",
-      "position": [1330, 890],
+      "position": [1610, 745],
       "trigger": "proximity",
       "radius": 85,
       "one_shot": true,
@@ -128,7 +128,7 @@
     {
       "id": "D1",
       "area": "p4_market",
-      "position": [760, 760],
+      "position": [615, 845],
       "trigger": "proximity",
       "radius": 85,
       "one_shot": true,
@@ -190,7 +190,7 @@
     {
       "id": "E1",
       "area": "p5_dock",
-      "position": [760, 480],
+      "position": [790, 636],
       "trigger": "proximity",
       "radius": 85,
       "one_shot": true,

@@ -10,8 +10,9 @@ func _configure_area_meta() -> void:
 	primary_light_radius = 480.0
 	particle_mode = "sparks"
 
-	register_spawn("from_p4", Vector2(260.0, 835.0))
-	register_spawn("start", Vector2(260.0, 835.0))
+	register_spawn("from_p4", Vector2(305.0, 835.0))
+	register_spawn("start", Vector2(305.0, 835.0))
+	register_spawn("from_p6", Vector2(1705.0, 475.0))
 	register_spawn("retry_b03", Vector2(1140.0, 855.0))
 	register_spawn("retry_o02", Vector2(275.0, 560.0))
 
@@ -45,28 +46,39 @@ func _build_area_entities() -> void:
 	k7.setup_prop("k7_shuttle", "k7_shuttle.png", "none", 0.96, 0.72)
 	add_actor("k7_shuttle", Vector2(1310.0, 650.0), k7)
 
-	# Return service elevator to P4 (bidirectional)
+	# Return service elevator to P4 (bidirectional with P4-09)
 	var ret_lift: PrologueMapActor = PrologueMapActor.new()
-	ret_lift.setup_marker_only("P5-01", "exit", "返回第八层·黑市仓")
+	ret_lift.setup_marker_only("P5-01", "exit", "服务电梯 ← 8F 黑市仓")
 	add_actor("P5-01", Vector2(165.0, 835.0), ret_lift)
-	add_interactable("P5-01", Vector2(165.0, 835.0), 90.0, "interact", "乘服务电梯（返回黑市仓）", { "hotspot_id": "P5-01", "type": "exit", "target_area": "p4_market", "target_spawn": "from_p5" }, ret_lift)
+	add_portal(
+		"P5-01",
+		Vector2(165.0, 835.0),
+		"p4_market",
+		"from_p5",
+		"服务电梯 ← 8F 黑市仓",
+		"left",
+		"需先为黑市后仓服务电梯供电",
+		52.0,
+		96.0,
+		ret_lift
+	)
 
-	# NPCs: Old Chen & Toma (nudged onto inner steel deck, clear of railing lines)
+	# NPCs: Old Chen & Toma (firmly planted on inner steel deck plates, well clear of railings!)
 	var chen: PrologueMapActor = PrologueMapActor.new()
 	chen.setup_npc_sheet("P5-02", "npc_chen.png", 2, 1, 96, 128, 118, "npc", "老陈")
-	add_actor("P5-02", Vector2(585.0, 792.0), chen)
-	add_interactable("P5-02", Vector2(585.0, 800.0), 85.0, "interact", "与老陈交谈", { "hotspot_id": "P5-02", "type": "npc" }, chen)
+	add_actor("P5-02", Vector2(585.0, 818.0), chen)
+	add_interactable("P5-02", Vector2(585.0, 818.0), 85.0, "interact", "与老陈交谈", { "hotspot_id": "P5-02", "type": "npc" }, chen)
 
 	var toma: PrologueMapActor = PrologueMapActor.new()
 	toma.setup_npc_sheet("P5-03", "npc_toma.png", 2, 1, 96, 128, 118, "npc", "托马")
-	add_actor("P5-03", Vector2(812.0, 692.0), toma)
-	add_interactable("P5-03", Vector2(812.0, 702.0), 85.0, "interact", "与托马交谈", { "hotspot_id": "P5-03", "type": "npc" }, toma)
+	add_actor("P5-03", Vector2(825.0, 735.0), toma)
+	add_interactable("P5-03", Vector2(825.0, 735.0), 85.0, "interact", "与托马交谈", { "hotspot_id": "P5-03", "type": "npc" }, toma)
 
-	# Event Anchor E1 (Empty Ship / Dockhand)
+	# Event Anchor E1 (Empty Ship / Dockhand goggled worker - moved solidly inside steel deck clear of top rail!)
 	var e1_actor: PrologueMapActor = PrologueMapActor.new()
 	e1_actor.setup_npc_sheet("P5-04", "npc_worker.png", 2, 1, 96, 128, 118, "event", "空船偶遇")
-	add_actor("P5-04", Vector2(795.0, 585.0), e1_actor)
-	add_interactable("P5-04", Vector2(795.0, 595.0), 90.0, "proximity", "空船偶遇", { "hotspot_id": "P5-04", "type": "event_anchor", "anchor_id": "E1" }, e1_actor)
+	add_actor("P5-04", Vector2(790.0, 636.0), e1_actor)
+	add_interactable("P5-04", Vector2(790.0, 636.0), 90.0, "proximity", "空船偶遇", { "hotspot_id": "P5-04", "type": "event_anchor", "anchor_id": "E1" }, e1_actor)
 
 	# Old Terminal Password Puzzle (417 -> C08/C10)
 	var term: PrologueMapActor = PrologueMapActor.new()
@@ -92,11 +104,22 @@ func _build_area_entities() -> void:
 	add_actor("P5-09", Vector2(280.0, 390.0), o02)
 	add_interactable("P5-09", Vector2(280.0, 390.0), 92.0, "proximity", "废弃巡逻机", { "hotspot_id": "P5-09", "type": "optional_battle", "battle_id": "O02" }, o02)
 
-	# Exit Launch Lift to P6 (top-right, one-way point of no return!)
+	# Launch Lift to P6 (top-right heavy blast doors, bidirectional with P6-01 until B04 completes!)
 	var exit_p6: PrologueMapActor = PrologueMapActor.new()
-	exit_p6.setup_prop("P5-08", "elevator_door.png", "exit", 0.72, 0.90, "发射台升降机（不可返回）")
+	exit_p6.setup_prop("P5-08", "elevator_door.png", "exit", 0.72, 0.90, "升降机 → 5F 发射台")
 	add_actor("P5-08", Vector2(1705.0, 335.0), exit_p6)
-	add_interactable("P5-08", Vector2(1705.0, 375.0), 100.0, "interact", "前往第五层发射台（进入后不可返回）", { "hotspot_id": "P5-08", "type": "exit", "target_area": "p6_launch", "target_spawn": "start", "confirm_no_return": true }, exit_p6)
+	add_portal(
+		"P5-08",
+		Vector2(1705.0, 340.0),
+		"p6_launch",
+		"from_p5",
+		"升降机 → 5F 发射台",
+		"up",
+		"需解锁旧终端(417)并击败船坞守卫机",
+		52.0,
+		100.0,
+		exit_p6
+	)
 
 
 func refresh_visual_state(p_state: PrologueStateManager) -> void:
@@ -133,10 +156,8 @@ func refresh_visual_state(p_state: PrologueStateManager) -> void:
 		a_e1.set_marker_state(not e1_done, "event")
 	set_interactable_active("P5-04", not e1_done)
 
-	var a_ex: PrologueMapActor = get_actor("P5-08")
-	if a_ex != null:
-		a_ex.set_marker_state(b03_won, "exit")
-	set_interactable_prompt("P5-08", "前往第五层发射台（不可返回）" if b03_won else "发射台升降机锁定（先解锁终端并击败守卫机）")
+	set_portal_state("P5-01", p_state.can_transition("p5_dock", "p4_market"))
+	set_portal_state("P5-08", p_state.can_transition("p5_dock", "p6_launch"))
 
 
 func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
@@ -144,4 +165,4 @@ func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 		return Vector2(935.0, 805.0)
 	if not p_state.is_battle_won("B03"):
 		return Vector2(1345.0, 845.0)
-	return Vector2(1705.0, 375.0)
+	return Vector2(1705.0, 340.0)

@@ -81,12 +81,41 @@ func _build_ui() -> void:
 	eyebrow.add_theme_color_override("font_color", PrologueTheme.COL_GOLD)
 	left_vb.add_child(eyebrow)
 
+	# Optional Wave 2 bespoke emblem & title banner slots (renders seamlessly when present; graceful typography fallback otherwise)
+	var title_row: HBoxContainer = HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 14)
+	title_row.alignment = BoxContainer.ALIGNMENT_BEGIN
+	left_vb.add_child(title_row)
+
+	var emblem_tex: Texture2D = PrologueTheme.load_branding("logo_emblem.png")
+	if emblem_tex != null:
+		var emblem_rect: TextureRect = TextureRect.new()
+		emblem_rect.name = "LogoEmblem"
+		emblem_rect.custom_minimum_size = Vector2(64.0, 64.0)
+		emblem_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		emblem_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		emblem_rect.texture = emblem_tex
+		emblem_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title_row.add_child(emblem_rect)
+
 	var title_lbl: Label = Label.new()
-	title_lbl.text = "逆熵：候鸟"
+	title_lbl.text = "逆熵-候鸟"
 	title_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	title_lbl.add_theme_font_size_override("font_size", 56)
 	title_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT_WARM)
-	left_vb.add_child(title_lbl)
+	title_row.add_child(title_lbl)
+
+	var ornament_tex: Texture2D = PrologueTheme.load_branding("title_banner_ornament.png")
+	if ornament_tex != null:
+		var ornament_rect: TextureRect = TextureRect.new()
+		ornament_rect.name = "TitleBannerOrnament"
+		ornament_rect.custom_minimum_size = Vector2(360.0, 20.0)
+		ornament_rect.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		ornament_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ornament_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ornament_rect.texture = ornament_tex
+		ornament_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left_vb.add_child(ornament_rect)
 
 	var sub_pill: PanelContainer = PanelContainer.new()
 	sub_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

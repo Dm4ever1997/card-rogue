@@ -10,8 +10,9 @@ func _configure_area_meta() -> void:
 	primary_light_radius = 520.0
 	particle_mode = "warm_dust"
 
-	register_spawn("start", Vector2(265.0, 845.0))
-	register_spawn("from_p5", Vector2(1715.0, 295.0))
+	register_spawn("start", Vector2(265.0, 760.0))
+	register_spawn("from_p3", Vector2(265.0, 760.0))
+	register_spawn("from_p5", Vector2(1600.0, 285.0))
 	register_spawn("retry_b02", Vector2(1340.0, 775.0))
 	register_spawn("retry_o01", Vector2(290.0, 420.0))
 
@@ -39,6 +40,23 @@ func _build_foreground_occluders() -> void:
 
 
 func _build_area_entities() -> void:
+	# Return freight elevator to P3 Bridge (bottom-left painted bulkhead door, bidirectional with P3-06!)
+	var ret_p3: PrologueMapActor = PrologueMapActor.new()
+	ret_p3.setup_marker_only("P4-01", "exit", "升降机 ← 9F 断桥")
+	add_actor("P4-01", Vector2(240.0, 870.0), ret_p3)
+	add_portal(
+		"P4-01",
+		Vector2(240.0, 870.0),
+		"p3_bridge",
+		"from_p4",
+		"升降机 ← 9F 断桥",
+		"down",
+		"需由第九层断桥货梯下行至此",
+		52.0,
+		96.0,
+		ret_p3
+	)
+
 	# NPCs along market stalls
 	var ines: PrologueMapActor = PrologueMapActor.new()
 	ines.setup_npc_sheet("P4-02", "npc_ines.png", 2, 1, 96, 128, 118, "npc", "伊内斯")
@@ -61,11 +79,11 @@ func _build_area_entities() -> void:
 	add_actor("P4-12", Vector2(1055.0, 735.0), poster)
 	add_interactable("P4-12", Vector2(1055.0, 745.0), 80.0, "interact", "查看迁徙宣传单", { "hotspot_id": "P4-12", "type": "clue_object", "clue_id": "C11" }, poster)
 
-	# Black Market Merchant (Fixed Shard Shop)
+	# Black Market Merchant (Fixed Shard Shop) - nudged cleanly to x=1170 for ample margin from right edge arrow
 	var merchant: PrologueMapActor = PrologueMapActor.new()
 	merchant.setup_npc_sheet("P4-14", "npc_merchant.png", 2, 1, 96, 128, 118, "clue", "黑市固定兑换")
-	add_actor("P4-14", Vector2(1185.0, 735.0), merchant)
-	add_interactable("P4-14", Vector2(1185.0, 750.0), 90.0, "interact", "黑市商人（光铸点固定兑换）", { "hotspot_id": "P4-14", "type": "shop" }, merchant)
+	add_actor("P4-14", Vector2(1170.0, 735.0), merchant)
+	add_interactable("P4-14", Vector2(1170.0, 750.0), 90.0, "interact", "黑市商人（光铸点固定兑换）", { "hotspot_id": "P4-14", "type": "shop" }, merchant)
 
 	# Supply Crate Shelf (P4-05)
 	var supplies: PrologueMapActor = PrologueMapActor.new()
@@ -99,9 +117,20 @@ func _build_area_entities() -> void:
 
 	# Service Elevator (P4-09 <-> P5-01 bidirectional)
 	var lift: PrologueMapActor = PrologueMapActor.new()
-	lift.setup_prop("P4-09", "elevator_door.png", "exit", 0.68, 0.90, "服务电梯（往返旧船坞）")
-	add_actor("P4-09", Vector2(1725.0, 255.0), lift)
-	add_interactable("P4-09", Vector2(1725.0, 285.0), 95.0, "interact", "乘服务电梯（前往旧船坞）", { "hotspot_id": "P4-09", "type": "exit", "target_area": "p5_dock", "target_spawn": "from_p4" }, lift)
+	lift.setup_prop("P4-09", "elevator_door.png", "exit", 0.68, 0.90, "服务电梯 → 7F 旧船坞")
+	add_actor("P4-09", Vector2(1745.0, 255.0), lift)
+	add_portal(
+		"P4-09",
+		Vector2(1745.0, 260.0),
+		"p5_dock",
+		"from_p4",
+		"服务电梯 → 7F 旧船坞",
+		"up",
+		"需完成后仓配电箱接线通电",
+		52.0,
+		98.0,
+		lift
+	)
 
 
 func refresh_visual_state(p_state: PrologueStateManager) -> void:
@@ -133,10 +162,8 @@ func refresh_visual_state(p_state: PrologueStateManager) -> void:
 	if a_pb != null:
 		a_pb.set_marker_state(c07_got and not powered, "main" if c07_got else "clue")
 
-	var a_lift: PrologueMapActor = get_actor("P4-09")
-	if a_lift != null:
-		a_lift.set_marker_state(powered, "exit")
-	set_interactable_prompt("P4-09", "乘服务电梯（前往旧船坞）" if powered else "服务电梯未通电（先完成配电箱接线）")
+	set_portal_state("P4-01", p_state.can_transition("p4_market", "p3_bridge"))
+	set_portal_state("P4-09", p_state.can_transition("p4_market", "p5_dock"))
 
 	var a_o01: PrologueMapActor = get_actor("P4-10")
 	if a_o01 != null:
@@ -163,4 +190,4 @@ func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 		return Vector2(745.0, 750.0)
 	if not p_state.is_flag_true("p4_lift_powered"):
 		return Vector2(1485.0, 285.0)
-	return Vector2(1725.0, 285.0)
+	return Vector2(1745.0, 260.0)

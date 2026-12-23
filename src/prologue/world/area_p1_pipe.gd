@@ -11,6 +11,7 @@ func _configure_area_meta() -> void:
 	particle_mode = "steam"
 
 	register_spawn("start", Vector2(180.0, 855.0))
+	register_spawn("from_p2", Vector2(1625.0, 555.0))
 
 
 func _build_area_collisions() -> void:
@@ -32,7 +33,6 @@ func _build_area_collisions() -> void:
 
 
 func _build_foreground_occluders() -> void:
-	# Background artwork already includes detailed painted steel railings; no flat placeholder bars.
 	pass
 
 
@@ -75,11 +75,22 @@ func _build_area_entities() -> void:
 	add_actor("P1-05", Vector2(1490.0, 545.0), box)
 	add_interactable("P1-05", Vector2(1490.0, 560.0), 95.0, "interact", "撬开 312 号分线箱", { "hotspot_id": "P1-05", "type": "story_box" }, box)
 
-	# Exit door to P2
+	# Physical Portal Door to P2 (bidirectional with P2-01)
 	var exit_door: PrologueMapActor = PrologueMapActor.new()
-	exit_door.setup_prop("P1-06", "elevator_door.png", "exit", 0.66, 0.90, "前往第九层·聚居区")
-	add_actor("P1-06", Vector2(1765.0, 545.0), exit_door)
-	add_interactable("P1-06", Vector2(1745.0, 555.0), 95.0, "interact", "推开检修门（前往聚居区）", { "hotspot_id": "P1-06", "type": "exit", "target_area": "p2_homes", "target_spawn": "start" }, exit_door)
+	exit_door.setup_prop("P1-06", "elevator_door.png", "exit", 0.66, 0.90, "前往：聚居区 (9F)")
+	add_actor("P1-06", Vector2(1775.0, 545.0), exit_door)
+	add_portal(
+		"P1-06",
+		Vector2(1765.0, 545.0),
+		"p2_homes",
+		"from_p1",
+		"前往：聚居区 (9F)",
+		"right",
+		"需修补 3 处漏点并开启 312 号分线箱",
+		52.0,
+		98.0,
+		exit_door
+	)
 
 
 func refresh_visual_state(p_state: PrologueStateManager) -> void:
@@ -120,12 +131,7 @@ func refresh_visual_state(p_state: PrologueStateManager) -> void:
 		ab.set_marker_state(not box_done and leaks_count >= 3, "main")
 	set_interactable_active("P1-05", not box_done)
 
-	var ae: PrologueMapActor = get_actor("P1-06")
-	if ae != null:
-		ae.set_marker_state(box_done, "exit")
-	set_interactable_active("P1-06", true)
-	set_interactable_prompt("P1-06", "推开检修门（前往聚居区）" if box_done else "检修门（先修完漏点并检查分线箱）")
-
+	set_portal_state("P1-06", p_state.can_transition("p1_pipe", "p2_homes"))
 	blackout_factor = 0.85 if box_done else 0.0
 
 
@@ -140,4 +146,4 @@ func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 		return Vector2(1070.0, 505.0)
 	if not p_state.is_flag_true("p1_box_opened"):
 		return Vector2(1490.0, 560.0)
-	return Vector2(1745.0, 555.0)
+	return Vector2(1765.0, 545.0)

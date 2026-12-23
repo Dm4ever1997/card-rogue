@@ -3,6 +3,9 @@ extends Control
 
 signal clue_board_requested
 signal pause_menu_requested
+signal world_map_requested
+
+var minimap: PrologueMinimapWidget = null
 
 var _area_lbl: Label = null
 var _obj_lbl: Label = null
@@ -73,6 +76,47 @@ func _build_hud() -> void:
 	_obj_lbl.clip_text = true
 	tl_vb.add_child(_obj_lbl)
 
+	# 418 Communication Bubble (below top-left objective box, completely clear of top-right minimap!)
+	_comm_panel = PanelContainer.new()
+	_comm_panel.anchor_left = 0.0
+	_comm_panel.anchor_top = 0.0
+	_comm_panel.offset_left = 18.0
+	_comm_panel.offset_right = 382.0
+	_comm_panel.offset_top = 104.0
+	_comm_panel.offset_bottom = 188.0
+	_comm_panel.visible = false
+	_comm_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_comm_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.055, 0.09, 0.16, 0.94), PrologueTheme.COL_CYAN, 1, 8, 10, 8))
+	add_child(_comm_panel)
+
+	var comm_hb: HBoxContainer = HBoxContainer.new()
+	comm_hb.add_theme_constant_override("separation", 10)
+	_comm_panel.add_child(comm_hb)
+
+	_comm_avatar = TextureRect.new()
+	_comm_avatar.custom_minimum_size = Vector2(56.0, 56.0)
+	_comm_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_comm_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_comm_avatar.texture = PrologueTheme.load_avatar("418")
+	comm_hb.add_child(_comm_avatar)
+
+	var comm_vb: VBoxContainer = VBoxContainer.new()
+	comm_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	comm_hb.add_child(comm_vb)
+
+	_comm_name = Label.new()
+	_comm_name.text = "418 · 通讯"
+	_comm_name.add_theme_font_override("font", UiTheme.get_ui_font_bold())
+	_comm_name.add_theme_font_size_override("font_size", 13)
+	_comm_name.add_theme_color_override("font_color", PrologueTheme.COL_CYAN)
+	comm_vb.add_child(_comm_name)
+
+	_comm_text = Label.new()
+	_comm_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_comm_text.add_theme_font_size_override("font_size", 13)
+	_comm_text.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
+	comm_vb.add_child(_comm_text)
+
 	# Top-right: Resource bar using the 4 P1 icons (light_shard, oxygen_tank, fuel_rod, bio_sample) + Clues
 	var tr_panel: PanelContainer = PanelContainer.new()
 	tr_panel.anchor_left = 1.0
@@ -108,47 +152,15 @@ func _build_hud() -> void:
 	_clue_lbl.add_theme_color_override("font_color", PrologueTheme.COL_CYAN)
 	tr_hb.add_child(_clue_lbl)
 
-	# 418 Communication Bubble (below top-right)
-	_comm_panel = PanelContainer.new()
-	_comm_panel.anchor_left = 1.0
-	_comm_panel.anchor_right = 1.0
-	_comm_panel.anchor_top = 0.0
-	_comm_panel.offset_left = -380.0
-	_comm_panel.offset_right = -18.0
-	_comm_panel.offset_top = 78.0
-	_comm_panel.offset_bottom = 162.0
-	_comm_panel.visible = false
-	_comm_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_comm_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.055, 0.09, 0.16, 0.94), PrologueTheme.COL_CYAN, 1, 8, 10, 8))
-	add_child(_comm_panel)
-
-	var comm_hb: HBoxContainer = HBoxContainer.new()
-	comm_hb.add_theme_constant_override("separation", 10)
-	_comm_panel.add_child(comm_hb)
-
-	_comm_avatar = TextureRect.new()
-	_comm_avatar.custom_minimum_size = Vector2(56.0, 56.0)
-	_comm_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_comm_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_comm_avatar.texture = PrologueTheme.load_avatar("418")
-	comm_hb.add_child(_comm_avatar)
-
-	var comm_vb: VBoxContainer = VBoxContainer.new()
-	comm_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	comm_hb.add_child(comm_vb)
-
-	_comm_name = Label.new()
-	_comm_name.text = "418 · 通讯"
-	_comm_name.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-	_comm_name.add_theme_font_size_override("font_size", 13)
-	_comm_name.add_theme_color_override("font_color", PrologueTheme.COL_CYAN)
-	comm_vb.add_child(_comm_name)
-
-	_comm_text = Label.new()
-	_comm_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_comm_text.add_theme_font_size_override("font_size", 13)
-	_comm_text.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
-	comm_vb.add_child(_comm_text)
+	# Top-right below resource bar: Live Real-Time Minimap Widget
+	minimap = PrologueMinimapWidget.new()
+	minimap.name = "MinimapWidget"
+	minimap.anchor_left = 1.0
+	minimap.anchor_right = 1.0
+	minimap.anchor_top = 0.0
+	minimap.anchor_bottom = 0.0
+	minimap.world_map_requested.connect(func() -> void: world_map_requested.emit())
+	add_child(minimap)
 
 	# Bottom-center: Contextual [E] interact prompt
 	_interact_pill = PanelContainer.new()
@@ -156,8 +168,8 @@ func _build_hud() -> void:
 	_interact_pill.anchor_right = 0.5
 	_interact_pill.anchor_top = 1.0
 	_interact_pill.anchor_bottom = 1.0
-	_interact_pill.offset_left = -210.0
-	_interact_pill.offset_right = 210.0
+	_interact_pill.offset_left = -220.0
+	_interact_pill.offset_right = 220.0
 	_interact_pill.offset_top = -62.0
 	_interact_pill.offset_bottom = -20.0
 	_interact_pill.visible = false
@@ -173,19 +185,25 @@ func _build_hud() -> void:
 	_interact_lbl.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
 	_interact_pill.add_child(_interact_lbl)
 
-	# Bottom-right: Quick buttons [Tab] Clue Board & [Esc] Menu
+	# Bottom-right: Quick buttons [M] Map, [Tab] Clue Board, [Esc] Menu
 	_bottom_right_bar = HBoxContainer.new()
 	_bottom_right_bar.anchor_left = 1.0
 	_bottom_right_bar.anchor_right = 1.0
 	_bottom_right_bar.anchor_top = 1.0
 	_bottom_right_bar.anchor_bottom = 1.0
-	_bottom_right_bar.offset_left = -270.0
+	_bottom_right_bar.offset_left = -384.0
 	_bottom_right_bar.offset_right = -18.0
 	_bottom_right_bar.offset_top = -58.0
 	_bottom_right_bar.offset_bottom = -18.0
 	_bottom_right_bar.alignment = BoxContainer.ALIGNMENT_END
 	_bottom_right_bar.add_theme_constant_override("separation", 10)
 	add_child(_bottom_right_bar)
+
+	var map_btn: Button = Button.new()
+	map_btn.text = "[M] 地图"
+	map_btn.focus_mode = Control.FOCUS_NONE
+	map_btn.pressed.connect(func() -> void: world_map_requested.emit())
+	_bottom_right_bar.add_child(map_btn)
 
 	var clue_btn: Button = Button.new()
 	clue_btn.text = "[Tab] 线索板"
@@ -290,9 +308,21 @@ func sync_state(p_state: PrologueStateManager, area_name: String, objective_text
 		_clue_lbl.text = "线索 %d/%d" % [int(prog.get("total_found", 0)), int(prog.get("total", 12))]
 
 
+func sync_minimap_snapshot(snapshot: Dictionary, short_title: String) -> void:
+	if minimap != null:
+		minimap.set_area_snapshot(snapshot, short_title)
+
+
+func update_minimap_player(world_pos: Vector2, facing: String) -> void:
+	if minimap != null:
+		minimap.update_player(world_pos, facing)
+
+
 func set_explore_controls_visible(vis: bool) -> void:
 	if _bottom_right_bar != null:
 		_bottom_right_bar.visible = vis
+	if minimap != null:
+		minimap.visible = vis
 	if not vis and _interact_pill != null:
 		_interact_pill.visible = false
 
@@ -360,14 +390,17 @@ func _draw_objective_arrow() -> void:
 	var sz: Vector2 = _arrow_layer.size
 	var center: Vector2 = sz * 0.5
 	var dir: Vector2 = _target_screen_dir.normalized()
-	var pos: Vector2 = center + Vector2(dir.x * (sz.x * 0.44), dir.y * (sz.y * 0.34))
-	pos.x = clampf(pos.x, 42.0, sz.x - 36.0)
-	pos.y = clampf(pos.y, 118.0, sz.y - 160.0)
+	# Push cleanly to outer safe margin (>= 45px clear of P4 rightmost stall NPC & clear of top-right minimap)
+	var pos: Vector2 = center + Vector2(dir.x * (sz.x * 0.474), dir.y * (sz.y * 0.34))
+	pos.x = clampf(pos.x, 30.0, sz.x - 22.0)
+	pos.y = clampf(pos.y, 118.0, sz.y - 140.0)
+	if pos.x > sz.x - 244.0 and pos.y < 238.0:
+		pos.y = 242.0
 	var perp: Vector2 = Vector2(-dir.y, dir.x)
 	var tri: PackedVector2Array = PackedVector2Array([
-		pos + dir * 13.0,
-		pos - dir * 8.0 + perp * 8.0,
-		pos - dir * 8.0 - perp * 8.0,
+		pos + dir * 10.0,
+		pos - dir * 6.0 + perp * 6.0,
+		pos - dir * 6.0 - perp * 6.0,
 	])
-	_arrow_layer.draw_colored_polygon(tri, Color(0.94, 0.79, 0.46, 0.85))
-	_arrow_layer.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color("#FFF9E8"), 1.4, true)
+	_arrow_layer.draw_colored_polygon(tri, Color(0.94, 0.79, 0.46, 0.88))
+	_arrow_layer.draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), Color("#FFF9E8"), 1.2, true)

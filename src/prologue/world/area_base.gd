@@ -3,6 +3,8 @@ extends Node2D
 
 signal interact_requested(hotspot_id: String, meta: Dictionary)
 signal proximity_triggered(hotspot_id: String, meta: Dictionary)
+signal portal_walked_in(portal_id: String, meta: Dictionary)
+signal portal_locked_bumped(portal_id: String, lock_hint: String)
 
 const MAP_WIDTH: float = 1920.0
 const MAP_HEIGHT: float = 1080.0
@@ -17,21 +19,25 @@ var blackout_factor: float = 0.0
 
 var bg_sprite: Sprite2D = null
 var wall_body: StaticBody2D = null
+var portal_floor_layer: Node2D = null
 var y_sort_layer: Node2D = null
-var lighting_layer: Node2D = null
 var foreground_layer: Node2D = null
+var portal_label_layer: Node2D = null
+var lighting_layer: Node2D = null
 var _primary_light_sprite: Sprite2D = null
 var _exit_light_sprite: Sprite2D = null
 var _light_tex: GradientTexture2D = null
 
 var actors: Dictionary[String, PrologueMapActor] = {}
 var interactables: Array[Dictionary] = []
+var portals: Array[Dictionary] = []
 var spawn_points: Dictionary[String, Vector2] = {}
 var _fg_occluders: Array[Dictionary] = []
 var _particles: Array[Dictionary] = []
 var _atmo_t: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _nearest_id: String = ""
+var _last_player_pos: Vector2 = Vector2(-999.0, -999.0)
 var _built: bool = false
 
 
@@ -61,6 +67,12 @@ func build_area() -> void:
 	_build_outer_frame_walls()
 	_build_area_collisions()
 
+	portal_floor_layer = Node2D.new()
+	portal_floor_layer.name = "PortalFloorLayer"
+	portal_floor_layer.z_index = -3
+	portal_floor_layer.draw.connect(_draw_portal_mats)
+	add_child(portal_floor_layer)
+
 	y_sort_layer = Node2D.new()
 	y_sort_layer.name = "YSortLayer"
 	y_sort_layer.y_sort_enabled = true
@@ -75,6 +87,12 @@ func build_area() -> void:
 	foreground_layer.draw.connect(_draw_foreground)
 	add_child(foreground_layer)
 	_build_foreground_occluders()
+
+	portal_label_layer = Node2D.new()
+	portal_label_layer.name = "PortalLabelLayer"
+	portal_label_layer.z_index = 14
+	portal_label_layer.draw.connect(_draw_portal_labels)
+	add_child(portal_label_layer)
 
 	lighting_layer = Node2D.new()
 	lighting_layer.name = "LightingLayer"
@@ -178,6 +196,71 @@ func add_interactable(
 	})
 
 
+func add_portal(
+	id: String,
+	pos: Vector2,
+	target_area: String,
+	target_spawn: String,
+	dest_label: String,
+	direction: String = "right",
+	lock_hint: String = "通道尚未解锁",
+	walk_radius: float = 52.0,
+	interact_radius: float = 96.0,
+	actor: PrologueMapActor = null
+) -> void:
+	var meta: Dictionary = {
+		"hotspot_id": id,
+		"type": "exit",
+		"target_area": target_area,
+		"target_spawn": target_spawn,
+		"dest_label": dest_label,
+		"lock_hint": lock_hint,
+	}
+	portals.append({
+		"id": id,
+		"pos": pos,
+		"target_area": target_area,
+		"target_spawn": target_spawn,
+		"label": dest_label,
+		"direction": direction,
+		"lock_hint": lock_hint,
+		"walk_radius": walk_radius,
+		"unlocked": false,
+		"meta": meta,
+		"actor": actor,
+	})
+	add_interactable(id, pos, interact_radius, "interact", dest_label, meta, actor)
+
+
+func set_portal_state(id: String, unlocked: bool, lock_hint_override: String = "") -> void:
+	for p: Dictionary in portals:
+		if str(p["id"]) != id:
+			continue
+		p["unlocked"] = unlocked
+		if lock_hint_override != "":
+			p["lock_hint"] = lock_hint_override
+			(p["meta"] as Dictionary)["lock_hint"] = lock_hint_override
+		var lbl: String = str(p["label"])
+		var lh: String = str(p["lock_hint"])
+		set_interactable_active(id, true)
+		set_interactable_prompt(id, lbl if unlocked else "%s（锁定：%s）" % [lbl, lh])
+		var act: PrologueMapActor = p.get("actor", null) as PrologueMapActor
+		if act != null and is_instance_valid(act):
+			act.set_marker_state(unlocked, "exit")
+		break
+	if portal_floor_layer != null:
+		portal_floor_layer.queue_redraw()
+	if portal_label_layer != null:
+		portal_label_layer.queue_redraw()
+
+
+func get_portal(id: String) -> Dictionary:
+	for p: Dictionary in portals:
+		if str(p["id"]) == id:
+			return p
+	return {}
+
+
 func set_interactable_active(id: String, is_active: bool) -> void:
 	for item: Dictionary in interactables:
 		if str(item["id"]) == id:
@@ -200,6 +283,71 @@ func get_collision_polygon_count() -> int:
 	return cnt
 
 
+func get_wall_polygons() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	if wall_body == null:
+		return out
+	for ch: Node in wall_body.get_children():
+		if ch is CollisionPolygon2D:
+			var cp: CollisionPolygon2D = ch as CollisionPolygon2D
+			if cp.polygon.size() >= 3:
+				out.append(cp.polygon)
+	return out
+
+
+func get_minimap_snapshot(p_state: PrologueStateManager) -> Dictionary:
+	var portal_list: Array[Dictionary] = []
+	for p: Dictionary in portals:
+		portal_list.append({
+			"id": str(p["id"]),
+			"pos": p["pos"] as Vector2,
+			"unlocked": bool(p["unlocked"]),
+			"direction": str(p["direction"]),
+			"label": str(p["label"]),
+			"target_area": str(p["target_area"]),
+		})
+
+	var poi_list: Array[Dictionary] = []
+	for item: Dictionary in interactables:
+		if not bool(item["active"]):
+			continue
+		var meta: Dictionary = item["meta"] as Dictionary
+		var t: String = str(meta.get("type", ""))
+		if t == "exit":
+			continue
+		var kind: String = "npc"
+		match t:
+			"optional_battle":
+				kind = "battle_optional"
+			"clue_object", "optional_cache", "upgrade_bench":
+				kind = "clue"
+			"puzzle_wiring", "puzzle_terminal":
+				kind = "puzzle"
+			"shop", "npc_seven":
+				kind = "shop"
+			"event_anchor":
+				kind = "event"
+			"leak", "story_box", "story_battle", "bridge_cross", "supply_shelf", "pre_supply", "ending_board":
+				kind = "main"
+			_:
+				kind = "npc"
+		poi_list.append({
+			"id": str(item["id"]),
+			"pos": item["pos"] as Vector2,
+			"kind": kind,
+			"label": str(item["prompt"]),
+		})
+
+	return {
+		"area_id": area_id,
+		"size": Vector2(MAP_WIDTH, MAP_HEIGHT),
+		"walls": get_wall_polygons(),
+		"portals": portal_list,
+		"pois": poi_list,
+		"objective": get_active_objective_target(p_state),
+	}
+
+
 func get_background_texture() -> Texture2D:
 	return bg_sprite.texture if bg_sprite != null else null
 
@@ -208,7 +356,8 @@ func get_actor(id: String) -> PrologueMapActor:
 	return actors.get(id, null)
 
 
-func update_player_proximity(player_pos: Vector2, allow_triggers: bool) -> Dictionary:
+func update_player_proximity(player_pos: Vector2, allow_triggers: bool, allow_portal_walkin: bool = true) -> Dictionary:
+	_last_player_pos = player_pos
 	# Update foreground occlusion fade (35% when player stands behind beam)
 	var fg_changed: bool = false
 	for occ: Dictionary in _fg_occluders:
@@ -220,7 +369,20 @@ func update_player_proximity(player_pos: Vector2, allow_triggers: bool) -> Dicti
 	if fg_changed and foreground_layer != null:
 		foreground_layer.queue_redraw()
 
-	# Check auto proximity triggers first (only when not busy)
+	# Check physical walk-in portals first (when allowed & off cooldown)
+	if allow_triggers and allow_portal_walkin:
+		for p: Dictionary in portals:
+			var ppos: Vector2 = p["pos"] as Vector2
+			var wrad: float = float(p.get("walk_radius", 52.0))
+			if player_pos.distance_to(ppos) <= wrad:
+				if bool(p.get("unlocked", false)):
+					portal_walked_in.emit(str(p["id"]), p["meta"] as Dictionary)
+					return {}
+				else:
+					portal_locked_bumped.emit(str(p["id"]), str(p.get("lock_hint", "通道尚未解锁")))
+					break
+
+	# Check auto proximity triggers (only when not busy)
 	if allow_triggers:
 		for item: Dictionary in interactables:
 			if not bool(item["active"]):
@@ -259,7 +421,7 @@ func update_player_proximity(player_pos: Vector2, allow_triggers: bool) -> Dicti
 
 
 func trigger_nearest_interact(player_pos: Vector2) -> bool:
-	var best: Dictionary = update_player_proximity(player_pos, false)
+	var best: Dictionary = update_player_proximity(player_pos, false, false)
 	if best.is_empty():
 		return false
 	interact_requested.emit(str(best["id"]), best["meta"] as Dictionary)
@@ -348,6 +510,95 @@ func _process(delta: float) -> void:
 		pt["y"] = fposmod(float(pt["y"]) + vy * delta, MAP_HEIGHT)
 	if lighting_layer != null:
 		lighting_layer.queue_redraw()
+	if not portals.is_empty():
+		if portal_floor_layer != null:
+			portal_floor_layer.queue_redraw()
+		if portal_label_layer != null:
+			portal_label_layer.queue_redraw()
+
+
+func _dir_vec(d: String) -> Vector2:
+	match d:
+		"left":
+			return Vector2(-1.0, 0.0)
+		"up":
+			return Vector2(0.0, -1.0)
+		"down":
+			return Vector2(0.0, 1.0)
+		_:
+			return Vector2(1.0, 0.0)
+
+
+func _draw_portal_mats() -> void:
+	if portal_floor_layer == null:
+		return
+	var pulse: float = 0.65 + 0.35 * sin(_atmo_t * 3.2)
+	for p: Dictionary in portals:
+		var pos: Vector2 = p["pos"] as Vector2
+		var unlocked: bool = bool(p.get("unlocked", false))
+		var dir: Vector2 = _dir_vec(str(p.get("direction", "right")))
+		var is_vert: bool = absf(dir.y) > 0.5
+		var mat_w: float = 82.0 if is_vert else 56.0
+		var mat_h: float = 46.0 if is_vert else 74.0
+		var r: Rect2 = Rect2(pos - Vector2(mat_w * 0.5, mat_h * 0.5), Vector2(mat_w, mat_h))
+
+		var col: Color = PrologueTheme.COL_GREEN if unlocked else Color("#94A3B8")
+		var fill_a: float = (0.18 + 0.10 * pulse) if unlocked else 0.09
+		var rim_a: float = (0.72 + 0.22 * pulse) if unlocked else 0.42
+		portal_floor_layer.draw_rect(r, Color(col.r, col.g, col.b, fill_a))
+		portal_floor_layer.draw_rect(r, Color(col.r, col.g, col.b, rim_a), false, 2.0 if unlocked else 1.4)
+		portal_floor_layer.draw_rect(r.grow(-5.0), Color(col.r, col.g, col.b, rim_a * 0.45), false, 1.0)
+
+		# Directional animated chevrons on floor threshold
+		var perp: Vector2 = Vector2(-dir.y, dir.x)
+		var slide: float = (fposmod(_atmo_t * 1.4, 1.0) - 0.5) * 10.0 if unlocked else 0.0
+		for k: int in [-1, 1]:
+			var c: Vector2 = pos + dir * (float(k) * 8.0 + slide)
+			var pts: PackedVector2Array = PackedVector2Array([
+				c - dir * 5.0 - perp * 9.0,
+				c + dir * 5.0,
+				c - dir * 5.0 + perp * 9.0,
+			])
+			portal_floor_layer.draw_polyline(pts, Color(col.r, col.g, col.b, rim_a), 2.2, true)
+
+
+func _draw_portal_labels() -> void:
+	if portal_label_layer == null:
+		return
+	var font: Font = UiTheme.get_ui_font_bold()
+	if font == null:
+		return
+	var fsz: int = 13
+	for p: Dictionary in portals:
+		var pos: Vector2 = p["pos"] as Vector2
+		var unlocked: bool = bool(p.get("unlocked", false))
+		var raw_lbl: String = str(p.get("label", ""))
+		var txt: String = raw_lbl if unlocked else ("🔒 " + raw_lbl)
+		var col: Color = PrologueTheme.COL_GREEN if unlocked else Color("#94A3B8")
+		var near: bool = (_last_player_pos.distance_to(pos) <= 170.0)
+		var bob: float = sin(_atmo_t * 2.6 + pos.x * 0.01) * 2.2
+		var tsz: Vector2 = font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+		var pw: float = tsz.x + 20.0
+		var ph: float = 24.0
+		var px: float = clampf(pos.x - pw * 0.5, 16.0, MAP_WIDTH - pw - 16.0)
+		var py: float = clampf(pos.y - 68.0 + bob, 16.0, MAP_HEIGHT - ph - 36.0)
+		var pill: Rect2 = Rect2(px, py, pw, ph)
+		portal_label_layer.draw_rect(pill, Color(0.045, 0.075, 0.13, 0.90 if near else 0.78))
+		portal_label_layer.draw_rect(pill, Color(col.r, col.g, col.b, 0.95 if near else 0.65), false, 1.5)
+		portal_label_layer.draw_string(font, Vector2(px + 10.0, py + 16.5), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, PrologueTheme.COL_TEXT_WARM if unlocked else Color("#CBD5E1"))
+
+		if not unlocked and near:
+			var lh: String = str(p.get("lock_hint", ""))
+			if lh != "":
+				var sfsz: int = 11
+				var stsz: Vector2 = font.get_string_size(lh, HORIZONTAL_ALIGNMENT_LEFT, -1, sfsz)
+				var spw: float = stsz.x + 14.0
+				var spx: float = clampf(pos.x - spw * 0.5, 16.0, MAP_WIDTH - spw - 16.0)
+				var spy: float = py + ph + 3.0
+				var spill: Rect2 = Rect2(spx, spy, spw, 19.0)
+				portal_label_layer.draw_rect(spill, Color(0.10, 0.06, 0.08, 0.90))
+				portal_label_layer.draw_rect(spill, PrologueTheme.COL_AMBER, false, 1.0)
+				portal_label_layer.draw_string(font, Vector2(spx + 7.0, spy + 13.5), lh, HORIZONTAL_ALIGNMENT_LEFT, -1, sfsz, PrologueTheme.COL_GOLD_BRIGHT)
 
 
 func _draw_foreground() -> void:

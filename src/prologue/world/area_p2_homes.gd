@@ -10,7 +10,9 @@ func _configure_area_meta() -> void:
 	primary_light_radius = 420.0
 	particle_mode = "dust"
 
-	register_spawn("start", Vector2(160.0, 875.0))
+	register_spawn("start", Vector2(215.0, 875.0))
+	register_spawn("from_p1", Vector2(215.0, 875.0))
+	register_spawn("from_p3", Vector2(1665.0, 375.0))
 	register_spawn("retry_b01", Vector2(1240.0, 740.0))
 
 
@@ -48,6 +50,23 @@ func _build_foreground_occluders() -> void:
 
 
 func _build_area_entities() -> void:
+	# West return portal to P1 Pipe (bidirectional!)
+	var ret_p1: PrologueMapActor = PrologueMapActor.new()
+	ret_p1.setup_marker_only("P2-01", "exit", "返回：管廊 (9F)")
+	add_actor("P2-01", Vector2(80.0, 875.0), ret_p1)
+	add_portal(
+		"P2-01",
+		Vector2(80.0, 875.0),
+		"p1_pipe",
+		"from_p2",
+		"返回：管廊 (9F)",
+		"left",
+		"需开启管廊检修门",
+		52.0,
+		96.0,
+		ret_p1
+	)
+
 	# NPC: Gatekeeper Old Li
 	var old_li: PrologueMapActor = PrologueMapActor.new()
 	old_li.setup_npc_sheet("P2-02", "npc_old_li.png", 2, 1, 96, 128, 118, "npc", "门房老李")
@@ -76,11 +95,22 @@ func _build_area_entities() -> void:
 	add_actor("P2-04", Vector2(1415.0, 625.0), fann)
 	add_interactable("P2-04", Vector2(1385.0, 650.0), 110.0, "proximity", "凡恩封锁点", { "hotspot_id": "P2-04", "type": "story_battle", "battle_id": "B01" }, fann)
 
-	# East archway exit to P3
+	# East archway exit to P3 (bidirectional with P3-01)
 	var exit_marker: PrologueMapActor = PrologueMapActor.new()
-	exit_marker.setup_marker_only("P2-05", "exit", "前往第九层·断桥")
-	add_actor("P2-05", Vector2(1665.0, 265.0), exit_marker)
-	add_interactable("P2-05", Vector2(1665.0, 275.0), 95.0, "interact", "穿过东口通道（前往断桥）", { "hotspot_id": "P2-05", "type": "exit", "target_area": "p3_bridge", "target_spawn": "start" }, exit_marker)
+	exit_marker.setup_marker_only("P2-05", "exit", "前往：断桥 (9F)")
+	add_actor("P2-05", Vector2(1665.0, 245.0), exit_marker)
+	add_portal(
+		"P2-05",
+		Vector2(1665.0, 245.0),
+		"p3_bridge",
+		"from_p2",
+		"前往：断桥 (9F)",
+		"up",
+		"需突破东口凡恩核对组",
+		52.0,
+		98.0,
+		exit_marker
+	)
 
 
 func refresh_visual_state(p_state: PrologueStateManager) -> void:
@@ -105,13 +135,11 @@ func refresh_visual_state(p_state: PrologueStateManager) -> void:
 		a_fann.set_marker_state(not b01_won, "main")
 	set_interactable_active("P2-04", not b01_won)
 
-	var a_ex: PrologueMapActor = get_actor("P2-05")
-	if a_ex != null:
-		a_ex.set_marker_state(b01_won, "exit")
-	set_interactable_prompt("P2-05", "穿过东口通道（前往断桥）" if b01_won else "东口封锁中（先突破凡恩核对组）")
+	set_portal_state("P2-01", p_state.can_transition("p2_homes", "p1_pipe"))
+	set_portal_state("P2-05", p_state.can_transition("p2_homes", "p3_bridge"))
 
 
 func get_active_objective_target(p_state: PrologueStateManager) -> Vector2:
 	if p_state == null or not p_state.is_battle_won("B01"):
 		return Vector2(1385.0, 650.0)
-	return Vector2(1665.0, 275.0)
+	return Vector2(1665.0, 245.0)

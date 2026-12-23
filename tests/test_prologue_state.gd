@@ -218,11 +218,11 @@ func test_reward_idempotency_and_puzzles() -> bool:
 func test_area_transition_rules_and_reset() -> bool:
 	var st: PrologueStateManager = _make_state()
 	st.new_game(303)
-	# P1 -> P2 gated by p1_box_opened
+	# P1 <-> P2 gated by p1_box_opened (bidirectional)
 	assert_eq(st.can_transition("p1_pipe", "p2_homes"), false, "P1->P2 blocked before box opened")
 	st.set_flag("p1_box_opened", true)
 	assert_eq(st.can_transition("p1_pipe", "p2_homes"), true, "P1->P2 open after box opened")
-	assert_eq(st.can_transition("p2_homes", "p1_pipe"), false, "P2->P1 one-way blocked")
+	assert_eq(st.can_transition("p2_homes", "p1_pipe"), true, "P2->P1 bidirectional return open after box opened")
 
 	# P4 <-> P5 bidirectional ONLY after p4_lift_powered
 	assert_eq(st.can_transition("p4_market", "p5_dock"), false, "P4->P5 blocked before lift powered")
@@ -231,10 +231,12 @@ func test_area_transition_rules_and_reset() -> bool:
 	assert_eq(st.can_transition("p4_market", "p5_dock"), true, "P4->P5 open after lift powered")
 	assert_eq(st.can_transition("p5_dock", "p4_market"), true, "P5->P4 return open after lift powered")
 
-	# P5 -> P6 one-way, P6 cannot return
+	# P5 <-> P6 bidirectional before B04 won, sealed for takeoff after p6_boss_won
 	st.set_flag("p5_battle3_won", true)
 	assert_eq(st.can_transition("p5_dock", "p6_launch"), true, "P5->P6 open after B03 won")
-	assert_eq(st.can_transition("p6_launch", "p5_dock"), false, "P6->P5 blocked (point of no return)")
+	assert_eq(st.can_transition("p6_launch", "p5_dock"), true, "P6->P5 return open before B04 won")
+	st.set_flag("p6_boss_won", true)
+	assert_eq(st.can_transition("p6_launch", "p5_dock"), false, "P6->P5 sealed after B04 takeoff")
 
 	# new_game cleanly resets everything
 	st.new_game(404)

@@ -229,10 +229,30 @@ func can_transition(from_area: String, to_area: String) -> bool:
 		var ex: Dictionary = ex_raw as Dictionary
 		if str(ex.get("target_area", "")) != to_area:
 			continue
+		var blocked_flag: String = str(ex.get("blocked_by_flag", ""))
+		if blocked_flag != "" and is_flag_true(blocked_flag):
+			return false
 		var req_flag: String = str(ex.get("requires_flag", ""))
 		if req_flag == "" or is_flag_true(req_flag):
 			return true
 	return false
+
+
+func get_transition_lock_reason(from_area: String, to_area: String) -> String:
+	ensure_data_loaded()
+	if data == null or not data.areas.has(from_area):
+		return "通道尚未解锁。"
+	var area_def: Dictionary = data.get_area(from_area)
+	for ex_raw: Variant in (area_def.get("exits", []) as Array):
+		if typeof(ex_raw) != TYPE_DICTIONARY:
+			continue
+		var ex: Dictionary = ex_raw as Dictionary
+		if str(ex.get("target_area", "")) != to_area:
+			continue
+		var hint: String = str(ex.get("unlock_hint", ""))
+		if hint != "":
+			return hint
+	return "通道尚未解锁，请先完成本区主线目标。"
 
 
 func enter_area(area_id: String, sp_id: String = "", pos_override: Vector2 = Vector2(-1.0, -1.0)) -> bool:
@@ -818,7 +838,11 @@ func apply_save_dict(raw: Dictionary) -> bool:
 	var pos_raw: Variant = raw.get("player_pos", null)
 	if typeof(pos_raw) == TYPE_ARRAY and (pos_raw as Array).size() >= 2:
 		var parr: Array = pos_raw as Array
-		player_pos = Vector2(float(parr[0]), float(parr[1]))
+		var loaded_pos: Vector2 = Vector2(float(parr[0]), float(parr[1]))
+		if loaded_pos.x > 0.0 and loaded_pos.y > 0.0 and loaded_pos.x < 1920.0 and loaded_pos.y < 1080.0:
+			player_pos = loaded_pos
+		else:
+			player_pos = _resolve_spawn_pos(current_area, spawn_id)
 	else:
 		player_pos = _resolve_spawn_pos(current_area, spawn_id)
 

@@ -5,6 +5,7 @@ const Z_HUD: int = 10
 const Z_TITLE: int = 20
 const Z_DIALOGUE: int = 30
 const Z_NAME_INPUT: int = 40
+const Z_WORLD_MAP: int = 42
 const Z_CLUE_BOARD: int = 45
 const Z_PUZZLE: int = 50
 const Z_SHOP: int = 55
@@ -12,6 +13,7 @@ const Z_RETRY: int = 60
 const Z_CONFIRM: int = 62
 const Z_PAUSE: int = 70
 const Z_ENDING: int = 80
+const Z_FADE: int = 95
 
 const AREA_SCENES: Dictionary = {
 	"p1_pipe": "res://src/prologue/scenes/areas/p1_pipe.tscn",
@@ -38,6 +40,7 @@ var hud: PrologueHud = null
 var title_overlay: PrologueTitleOverlay = null
 var dialogue_box: PrologueDialogueBox = null
 var name_modal: PrologueNameInputModal = null
+var world_map: PrologueWorldMapOverlay = null
 var clue_board: PrologueClueBoard = null
 var wiring_puzzle: PrologueWiringPuzzle = null
 var terminal_puzzle: PrologueTerminalPuzzle = null
@@ -46,6 +49,7 @@ var retry_modal: PrologueBattleRetryModal = null
 var confirm_modal: PrologueConfirmModal = null
 var pause_settings: ProloguePauseSettingsModal = null
 var ending_overlay: PrologueEndingOverlay = null
+var _fade_curtain: ColorRect = null
 
 var _battle_hint_layer: CanvasLayer = null
 var _battle_hint_panel: PanelContainer = null
@@ -63,6 +67,9 @@ var _pending_event_anchor_id: String = ""
 var _pending_post_dialogue_action: String = ""
 var _pending_transition: Dictionary = {}
 var _active_battle_id: String = ""
+var _portal_cooldown: float = 0.0
+var _locked_portal_toast_cd: float = 0.0
+var _is_transitioning: bool = false
 
 
 func _ready() -> void:
@@ -129,6 +136,7 @@ func _build_ui_layers() -> void:
 	hud.visible = false
 	hud.clue_board_requested.connect(_on_hud_clue_board_requested)
 	hud.pause_menu_requested.connect(_on_hud_pause_requested)
+	hud.world_map_requested.connect(_on_hud_world_map_requested)
 	ui_layer.add_child(hud)
 
 	title_overlay = PrologueTitleOverlay.new()
@@ -154,6 +162,12 @@ func _build_ui_layers() -> void:
 	name_modal.z_index = Z_NAME_INPUT
 	name_modal.name_confirmed.connect(_on_name_confirmed)
 	ui_layer.add_child(name_modal)
+
+	world_map = PrologueWorldMapOverlay.new()
+	world_map.name = "WorldMapOverlay"
+	world_map.z_index = Z_WORLD_MAP
+	world_map.closed.connect(_on_modal_closed)
+	ui_layer.add_child(world_map)
 
 	clue_board = PrologueClueBoard.new()
 	clue_board.name = "ClueBoard"
@@ -219,6 +233,15 @@ func _build_ui_layers() -> void:
 	ending_overlay.free_battle_pressed.connect(open_free_battle_demo)
 	ending_overlay.return_to_title_pressed.connect(show_title)
 	ui_layer.add_child(ending_overlay)
+
+	_fade_curtain = ColorRect.new()
+	_fade_curtain.name = "PortalFadeCurtain"
+	_fade_curtain.z_index = Z_FADE
+	_fade_curtain.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade_curtain.color = Color(0.02, 0.035, 0.07, 0.0)
+	_fade_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade_curtain.visible = false
+	ui_layer.add_child(_fade_curtain)
 
 	# Non-blocking Battle Teaching Hint Ribbon (layer 25, above BattleBridge layer 20)
 	_battle_hint_layer = CanvasLayer.new()
@@ -384,6 +407,8 @@ func _enter_gameplay_area(area_id: String, sp_id: String = "", pos_override: Vec
 	area_inst.build_area()
 	area_inst.interact_requested.connect(_on_area_interact)
 	area_inst.proximity_triggered.connect(_on_area_proximity)
+	area_inst.portal_walked_in.connect(_on_portal_walked_in)
+	area_inst.portal_locked_bumped.connect(_on_portal_locked_bumped)
 	current_area = area_inst
 
 	var chosen_spawn: String = sp_id if sp_id != "" else str(p_data.get_area(area_id).get("default_spawn", "start"))
@@ -409,6 +434,7 @@ func _enter_gameplay_area(area_id: String, sp_id: String = "", pos_override: Vec
 	camera.make_current()
 
 	_in_gameplay = true
+	_portal_cooldown = 0.65
 	hud.visible = true
 	p_state.set_busy(false)
 	area_inst.refresh_visual_state(p_state)
@@ -433,17 +459,24 @@ func _process(delta: float) -> void:
 		return
 	if p_state != null:
 		p_state.playtime_seconds += delta
+	if _portal_cooldown > 0.0:
+		_portal_cooldown = maxf(0.0, _portal_cooldown - delta)
+	if _locked_portal_toast_cd > 0.0:
+		_locked_portal_toast_cd = maxf(0.0, _locked_portal_toast_cd - delta)
 
-	var modal_open: bool = _is_any_modal_open()
+	var modal_open: bool = _is_any_modal_open() or _is_transitioning
 	if hud != null:
 		hud.set_explore_controls_visible(not modal_open)
 	if player != null:
 		player.input_locked = modal_open
 		p_state.player_pos = player.position
+		if hud != null:
+			hud.update_minimap_player(player.position, player.facing)
 
 	if current_area != null and player != null:
 		var allow_auto: bool = (not modal_open and not p_state.busy)
-		var nearest: Dictionary = current_area.update_player_proximity(player.position, allow_auto)
+		var allow_walkin: bool = (allow_auto and _portal_cooldown <= 0.0)
+		var nearest: Dictionary = current_area.update_player_proximity(player.position, allow_auto, allow_walkin)
 		hud.set_interact_prompt("" if modal_open else str(nearest.get("prompt", "")))
 
 		# Update HUD edge objective arrow
@@ -456,7 +489,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if not _in_gameplay or _in_battle or _is_any_modal_open():
+	if not _in_gameplay or _in_battle or _is_transitioning or _is_any_modal_open():
 		return
 	if ev is InputEventKey:
 		var ke: InputEventKey = ev as InputEventKey
@@ -466,12 +499,28 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if current_area != null and player != null:
 				if current_area.trigger_nearest_interact(player.position):
 					get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_M:
+			get_viewport().set_input_as_handled()
+			_on_hud_world_map_requested()
 		elif ke.keycode == KEY_TAB:
 			get_viewport().set_input_as_handled()
 			_on_hud_clue_board_requested()
 		elif ke.keycode == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_on_hud_pause_requested()
+
+
+func _on_portal_walked_in(_portal_id: String, meta: Dictionary) -> void:
+	if p_state.busy or _is_any_modal_open() or _is_transitioning or _portal_cooldown > 0.0:
+		return
+	_handle_area_exit(meta)
+
+
+func _on_portal_locked_bumped(_portal_id: String, lock_hint: String) -> void:
+	if _locked_portal_toast_cd > 0.0 or hud == null:
+		return
+	_locked_portal_toast_cd = 2.4
+	hud.show_toast("通道锁定：%s" % lock_hint, 2.8)
 
 
 # ---------------------------------------------------------------------------
@@ -524,6 +573,14 @@ func _handle_hotspot(hotspot_id: String, meta: Dictionary) -> void:
 		"bridge_cross":
 			_pending_post_dialogue_action = "p3_after_bridge_meet"
 			_play_dialogue_id("d_p3_bridge_meet")
+		"bridge_hop":
+			if player != null and meta.has("dest_pos"):
+				var dp: Vector2 = meta["dest_pos"] as Vector2
+				var fd: String = str(meta.get("facing", "right"))
+				audio.play_sfx("door_slide", -10.0)
+				player.teleport_to(dp, fd)
+				p_state.player_pos = dp
+				p_state.save_game()
 		"npc_418_clue":
 			if not p_state.is_flag_true("clue_tutorial_done"):
 				_play_dialogue_id("d_p3_clue_tutorial")
@@ -667,7 +724,8 @@ func _handle_area_exit(meta: Dictionary) -> void:
 	var target_area: String = str(meta.get("target_area", ""))
 	var target_spawn: String = str(meta.get("target_spawn", "start"))
 	if not p_state.can_transition(p_state.current_area, target_area):
-		hud.show_toast("通道尚未解锁，请先完成本区主线目标。")
+		var reason: String = p_state.get_transition_lock_reason(p_state.current_area, target_area)
+		hud.show_toast("通道锁定：%s" % reason, 3.0)
 		return
 	if bool(meta.get("confirm_no_return", false)):
 		_pending_transition = { "area": target_area, "spawn": target_spawn }
@@ -680,8 +738,37 @@ func _handle_area_exit(meta: Dictionary) -> void:
 			"回去准备"
 		)
 		return
+	_transition_to_area_smooth(target_area, target_spawn)
+
+
+func _transition_to_area_smooth(target_area: String, target_spawn: String) -> void:
+	if _is_transitioning:
+		return
 	audio.play_sfx("door_slide", -8.0)
+	if DisplayServer.get_name() == "headless" or _fade_curtain == null:
+		_enter_gameplay_area(target_area, target_spawn)
+		return
+	_is_transitioning = true
+	p_state.set_busy(true)
+	_fade_curtain.visible = true
+	_fade_curtain.color = Color(0.02, 0.035, 0.07, 0.0)
+	var tw_out: Tween = create_tween()
+	tw_out.tween_property(_fade_curtain, "color:a", 1.0, 0.125)
+	await tw_out.finished
+	if not is_inside_tree():
+		_is_transitioning = false
+		return
 	_enter_gameplay_area(target_area, target_spawn)
+	_is_transitioning = true
+	p_state.set_busy(true)
+	var tw_in: Tween = create_tween()
+	tw_in.tween_property(_fade_curtain, "color:a", 0.0, 0.125)
+	await tw_in.finished
+	if is_inside_tree():
+		_fade_curtain.visible = false
+	_is_transitioning = false
+	if not _is_any_modal_open() and not _in_battle:
+		p_state.set_busy(false)
 
 
 # ---------------------------------------------------------------------------
@@ -883,6 +970,22 @@ func _open_pause_settings(in_game: bool) -> void:
 	pause_settings.open_menu(p_state, gd, in_game)
 
 
+func _on_hud_world_map_requested() -> void:
+	if _in_battle or _is_transitioning:
+		return
+	if world_map.visible:
+		world_map.close_map()
+		return
+	if _is_any_modal_open():
+		return
+	audio.play_sfx("ui_click", -10.0)
+	p_state.set_busy(true)
+	var obj_pos: Vector2 = current_area.get_active_objective_target(p_state) if current_area != null else Vector2(-1.0, -1.0)
+	world_map.open_map(p_state, p_data, _compute_objective_text(), obj_pos)
+	if hud != null:
+		hud.set_explore_controls_visible(false)
+
+
 func _on_hud_clue_board_requested() -> void:
 	if _is_any_modal_open() or _in_battle:
 		return
@@ -1020,6 +1123,13 @@ func _refresh_hud() -> void:
 	var area_title: String = str(area_def.get("name", p_state.current_area))
 	var obj_txt: String = _compute_objective_text()
 	hud.sync_state(p_state, area_title, obj_txt)
+	if current_area != null:
+		var floor_tag: String = str(area_def.get("floor", ""))
+		var short_nm: String = str(area_def.get("short_name", area_title))
+		var mini_title: String = ("%s · %s" % [floor_tag, short_nm]) if floor_tag != "" else area_title
+		hud.sync_minimap_snapshot(current_area.get_minimap_snapshot(p_state), mini_title)
+		if player != null:
+			hud.update_minimap_player(player.position, player.facing)
 
 
 func _compute_objective_text() -> String:
@@ -1070,6 +1180,7 @@ func _is_any_modal_open() -> bool:
 	return (
 		dialogue_box.visible
 		or name_modal.visible
+		or world_map.visible
 		or clue_board.visible
 		or wiring_puzzle.visible
 		or terminal_puzzle.visible
@@ -1085,6 +1196,7 @@ func _is_any_modal_open() -> bool:
 func _hide_all_modals() -> void:
 	dialogue_box.visible = false
 	name_modal.visible = false
+	world_map.visible = false
 	clue_board.visible = false
 	wiring_puzzle.visible = false
 	terminal_puzzle.visible = false
@@ -1106,6 +1218,31 @@ func apply_stage_preset(stage_key: String) -> void:
 			p_state.new_game(398001)
 			p_state.set_flag("p1_intro_shown", true)
 			_enter_gameplay_area("p1_pipe", "start")
+		"p1_minimap":
+			p_state.new_game(398001)
+			p_state.set_flag("p1_intro_shown", true)
+			p_state.set_flag("p1_leak_1", true)
+			p_state.set_flag("p1_leaks", 1)
+			_enter_gameplay_area("p1_pipe", "start", Vector2(560.0, 855.0))
+		"world_map":
+			p_state.new_game(398001)
+			p_state.set_flag("p1_intro_shown", true)
+			p_state.set_flag("p1_box_opened", true)
+			p_state.record_battle_result("B01", "victory")
+			p_state.set_flag("p3_bridge_crossed", true)
+			p_state.set_flag("p3_sky_seen", true)
+			p_state.set_flag("clue_tutorial_done", true)
+			for cid: String in ["C01", "C02", "C03", "C04", "C06", "C07"]:
+				p_state.add_clue(cid, false)
+			p_state.attempt_synth(["C01", "C03", "C04"])
+			p_state.claim_reward_once("P4_SUPPLIES", { "supplies": { "oxygen": 2, "fuel": 4, "biomaterial": 1 } })
+			p_state.record_battle_result("B02", "victory")
+			p_state.set_flag("p4_c07", true)
+			p_state.set_flag("p4_puzzle_available", true)
+			p_state.solve_p4_wiring({ "lighting": "red", "power": "yellow", "access": "blue" })
+			p_state.add_shards(60)
+			_enter_gameplay_area("p4_market", "start", Vector2(820.0, 780.0))
+			_on_hud_world_map_requested()
 		"p2":
 			p_state.new_game(398001)
 			p_state.set_flag("p1_box_opened", true)
