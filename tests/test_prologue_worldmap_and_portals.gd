@@ -317,8 +317,14 @@ func test_world_map_fast_travel_and_exploration_feel() -> bool:
 	assert_true(tbtn.text.contains("未解锁"), "locked travel button shows unlock condition")
 	assert_eq(main_node.world_map.request_fast_travel_selected(), false, "request_fast_travel_selected blocks locked area")
 
-	# Unlocked area P1 -> enabled and teleports smoothly + auto-saves
+	# Unlocked area P1 -> enabled, full details fit 1280x720 with 0 clipping / 0 scrollbar, and teleports smoothly
 	main_node.world_map.select_area("p1_pipe")
+	await process_frame
+	await process_frame
+	var p1_content_h: float = main_node.world_map._inspect_body_lbl.get_combined_minimum_size().y
+	var p1_view_h: float = main_node.world_map._inspect_scroll.size.y
+	assert_true(p1_view_h > 40.0 and p1_content_h <= p1_view_h + 1.0, "Fix 2: P1 inspector fits without half-line clipping (content=%.1f <= view=%.1f)" % [p1_content_h, p1_view_h])
+	assert_eq(main_node.world_map._inspect_scroll.vertical_scroll_mode, ScrollContainer.SCROLL_MODE_SHOW_NEVER, "Fix 2: P1 inspector shows no unnecessary scrollbar")
 	assert_eq(main_node.world_map.is_area_unlocked("p1_pipe"), true, "p1_pipe is unlocked")
 	assert_eq(main_node.world_map.can_fast_travel_to("p1_pipe"), true, "can fast travel to unlocked p1_pipe")
 	assert_eq(tbtn.disabled, false, "travel button enabled for unlocked p1_pipe")

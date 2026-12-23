@@ -138,39 +138,39 @@ func _build_ui() -> void:
 	side_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	side_vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	side_vb.size_flags_stretch_ratio = 1.0
-	side_vb.add_theme_constant_override("separation", 10)
+	side_vb.add_theme_constant_override("separation", 7)
 	body_hb.add_child(side_vb)
 
 	# Card 1: Current Active Objective
 	var obj_panel: PanelContainer = PanelContainer.new()
-	obj_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.065, 0.108, 0.185, 0.96), PrologueTheme.COL_GOLD, 1, 8, 12, 10))
+	obj_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.065, 0.108, 0.185, 0.96), PrologueTheme.COL_GOLD, 1, 8, 12, 7))
 	side_vb.add_child(obj_panel)
 
 	var obj_vb: VBoxContainer = VBoxContainer.new()
-	obj_vb.add_theme_constant_override("separation", 4)
+	obj_vb.add_theme_constant_override("separation", 2)
 	obj_panel.add_child(obj_vb)
 
 	var obj_hdr: Label = Label.new()
 	obj_hdr.text = "◆ 当前主线任务"
 	obj_hdr.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-	obj_hdr.add_theme_font_size_override("font_size", 14)
+	obj_hdr.add_theme_font_size_override("font_size", 13)
 	obj_hdr.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
 	obj_vb.add_child(obj_hdr)
 
 	_cur_obj_lbl = Label.new()
 	_cur_obj_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cur_obj_lbl.add_theme_font_size_override("font_size", 13)
+	_cur_obj_lbl.add_theme_font_size_override("font_size", 12)
 	_cur_obj_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT_WARM)
 	obj_vb.add_child(_cur_obj_lbl)
 
 	# Card 2: Selected / Hovered Area Details
 	var ins_panel: PanelContainer = PanelContainer.new()
 	ins_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	ins_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.055, 0.090, 0.155, 0.96), PrologueTheme.COL_CYAN, 1, 8, 12, 10))
+	ins_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.055, 0.090, 0.155, 0.96), PrologueTheme.COL_CYAN, 1, 8, 12, 8))
 	side_vb.add_child(ins_panel)
 
 	var ins_vb: VBoxContainer = VBoxContainer.new()
-	ins_vb.add_theme_constant_override("separation", 6)
+	ins_vb.add_theme_constant_override("separation", 4)
 	ins_panel.add_child(ins_vb)
 
 	_inspect_title_lbl = Label.new()
@@ -189,13 +189,14 @@ func _build_ui() -> void:
 	_inspect_body_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_inspect_body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_inspect_body_lbl.add_theme_font_size_override("font_size", 12)
+	_inspect_body_lbl.add_theme_constant_override("line_spacing", 1)
 	_inspect_body_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
 	_inspect_scroll.add_child(_inspect_body_lbl)
 
 	_travel_btn = Button.new()
 	_travel_btn.name = "FastTravelButton"
 	_travel_btn.text = "前往此区域"
-	_travel_btn.custom_minimum_size = Vector2(0.0, 36.0)
+	_travel_btn.custom_minimum_size = Vector2(0.0, 32.0)
 	_travel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_travel_btn.clip_text = true
 	PrologueTheme.style_primary_button(_travel_btn)
@@ -204,30 +205,31 @@ func _build_ui() -> void:
 
 	# Card 3: Prologue Overview Checklist & Legend (inspired by 00-overview.png sidebar)
 	var sum_panel: PanelContainer = PanelContainer.new()
-	sum_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.050, 0.082, 0.142, 0.96), PrologueTheme.COL_GOLD_DIM, 1, 8, 12, 10))
+	sum_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.050, 0.082, 0.142, 0.96), PrologueTheme.COL_GOLD_DIM, 1, 8, 12, 7))
 	side_vb.add_child(sum_panel)
 
 	var sum_vb: VBoxContainer = VBoxContainer.new()
-	sum_vb.add_theme_constant_override("separation", 6)
+	sum_vb.add_theme_constant_override("separation", 3)
 	sum_panel.add_child(sum_vb)
 
 	var sum_hdr: Label = Label.new()
 	sum_hdr.text = "序章进度 & 图例"
 	sum_hdr.add_theme_font_override("font", UiTheme.get_ui_font_bold())
-	sum_hdr.add_theme_font_size_override("font_size", 14)
+	sum_hdr.add_theme_font_size_override("font_size", 13)
 	sum_hdr.add_theme_color_override("font_color", PrologueTheme.COL_GOLD_BRIGHT)
 	sum_vb.add_child(sum_hdr)
 
 	_summary_lbl = Label.new()
 	_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_summary_lbl.add_theme_font_size_override("font_size", 12)
+	_summary_lbl.add_theme_font_size_override("font_size", 11)
+	_summary_lbl.add_theme_constant_override("line_spacing", 1)
 	_summary_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
 	sum_vb.add_child(_summary_lbl)
 
 	var leg_grid: GridContainer = GridContainer.new()
 	leg_grid.columns = 2
 	leg_grid.add_theme_constant_override("h_separation", 8)
-	leg_grid.add_theme_constant_override("v_separation", 4)
+	leg_grid.add_theme_constant_override("v_separation", 2)
 	sum_vb.add_child(leg_grid)
 	var legend_items: Array[Dictionary] = [
 		{ "icon": "player", "text": "当前角色位置" },
@@ -241,9 +243,9 @@ func _build_ui() -> void:
 	]
 	for li: Dictionary in legend_items:
 		var lhb: HBoxContainer = HBoxContainer.new()
-		lhb.add_theme_constant_override("separation", 5)
+		lhb.add_theme_constant_override("separation", 4)
 		var licon: TextureRect = TextureRect.new()
-		licon.custom_minimum_size = Vector2(18.0, 18.0)
+		licon.custom_minimum_size = Vector2(15.0, 15.0)
 		licon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		licon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		licon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -415,7 +417,7 @@ func _refresh_inspector() -> void:
 			var got: String = "✓" if _state.has_clue(cid) else "○"
 			area_clues.append("%s %s %s" % [got, cid, str(cdef.get("title", ""))])
 	if not area_clues.is_empty():
-		lines.append("\n线索记录：\n  " + "\n  ".join(area_clues))
+		lines.append("线索记录：\n  " + "\n  ".join(area_clues))
 
 	# Battles in this area
 	var area_battles: Array[String] = []
@@ -425,7 +427,7 @@ func _refresh_inspector() -> void:
 			var won: String = "✓ 已击败" if _state.is_battle_won(bid) else ("▲ 可选待战" if bool(bdef.get("optional", false)) else "◆ 主线待战")
 			area_battles.append("%s %s（%s）" % [won, str(bdef.get("name", bid)), bid])
 	if not area_battles.is_empty():
-		lines.append("\n遭遇战斗：\n  " + "\n  ".join(area_battles))
+		lines.append("遭遇战斗：\n  " + "\n  ".join(area_battles))
 
 	# Connected physical portals
 	var exits_lines: Array[String] = []
@@ -441,7 +443,7 @@ func _refresh_inspector() -> void:
 		else:
 			exits_lines.append("🔒 [锁定] %s — %s" % [lbl, str(ex.get("unlock_hint", "未解锁"))])
 	if not exits_lines.is_empty():
-		lines.append("\n物理出入口：\n  " + "\n  ".join(exits_lines))
+		lines.append("物理出入口：\n  " + "\n  ".join(exits_lines))
 
 	_inspect_body_lbl.text = "\n".join(lines)
 	_refresh_travel_button()

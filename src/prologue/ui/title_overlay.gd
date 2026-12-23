@@ -171,12 +171,13 @@ func _build_ui() -> void:
 	var sub_pill: PanelContainer = PanelContainer.new()
 	sub_pill.name = "PrologueSubPill"
 	sub_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var sub_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.06, 0.10, 0.18, 0.94), PrologueTheme.COL_GOLD, 2, 6, 32, 6)
+	var sub_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.06, 0.10, 0.18, 0.94), PrologueTheme.COL_GOLD, 2, 6, 34, 8)
 	sub_pill.add_theme_stylebox_override("panel", sub_sb)
 	left_vb.add_child(sub_pill)
 	_attach_brass_frame_overlay(sub_pill, true)
 
 	var sub_lbl: Label = Label.new()
+	sub_lbl.name = "PrologueSubLabel"
 	sub_lbl.text = "序章 · 断光"
 	sub_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	sub_lbl.add_theme_font_size_override("font_size", 19)
@@ -254,53 +255,52 @@ func _build_ui() -> void:
 
 
 func _attach_brass_frame_overlay(target: PanelContainer, compact: bool) -> void:
-	var deco: Control = Control.new()
-	deco.name = "BrassIndustrialFrame"
-	deco.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	deco.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	deco.z_index = 2
-	deco.draw.connect(func() -> void:
-		var sz: Vector2 = deco.size
+	# Draw directly on target's own outer PanelContainer rect (children of PanelContainer are
+	# laid out inside content_margin, which would collapse L-brackets onto the inner text).
+	target.set_meta("brass_frame_inset", 4.0)
+	target.set_meta("brass_frame_arm", 10.0 if compact else 18.0)
+	target.draw.connect(func() -> void:
+		var sz: Vector2 = target.size
 		if sz.x < 24.0 or sz.y < 16.0:
 			return
 		var w: float = sz.x
 		var h: float = sz.y
-		# Inner dark-steel recessed bevel highlight
-		var bevel_m: float = 4.0 if compact else 6.0
-		var inner_r: Rect2 = Rect2(bevel_m, bevel_m, w - bevel_m * 2.0, h - bevel_m * 2.0)
-		deco.draw_rect(inner_r, Color(0.24, 0.34, 0.48, 0.34), false, 1.0)
-		deco.draw_line(inner_r.position, Vector2(inner_r.end.x, inner_r.position.y), Color(0.95, 0.80, 0.46, 0.36), 1.0)
-		deco.draw_line(Vector2(inner_r.position.x, inner_r.end.y), inner_r.end, Color(0.02, 0.03, 0.05, 0.72), 1.4)
-
-		# Forged antique-brass L-shaped corner brackets + tiny rivets
+		var pad: float = 4.0
 		var arm: float = 10.0 if compact else 18.0
 		var thick: float = 2.4 if compact else 3.2
 		var col_hi: Color = Color("#F5D78A")
 		var col_mid: Color = Color("#B88940")
-		var pad: float = 1.5
-		# Top-left
-		deco.draw_line(Vector2(pad, pad + arm), Vector2(pad, pad), col_hi, thick)
-		deco.draw_line(Vector2(pad, pad), Vector2(pad + arm, pad), col_hi, thick)
-		# Top-right
-		deco.draw_line(Vector2(w - pad - arm, pad), Vector2(w - pad, pad), col_hi, thick)
-		deco.draw_line(Vector2(w - pad, pad), Vector2(w - pad, pad + arm), col_hi, thick)
-		# Bottom-left
-		deco.draw_line(Vector2(pad, h - pad - arm), Vector2(pad, h - pad), col_mid, thick)
-		deco.draw_line(Vector2(pad, h - pad), Vector2(pad + arm, h - pad), col_mid, thick)
-		# Bottom-right
-		deco.draw_line(Vector2(w - pad - arm, h - pad), Vector2(w - pad, h - pad), col_mid, thick)
-		deco.draw_line(Vector2(w - pad, h - pad - arm), Vector2(w - pad, h - pad), col_mid, thick)
 
-		var r_off: float = 6.5 if compact else 10.5
-		var r_rad: float = 1.6 if compact else 2.1
+		# Inner dark-steel recessed bevel highlight framed cleanly along outer panel
+		var bevel_m: float = 5.5 if compact else 7.0
+		var inner_r: Rect2 = Rect2(bevel_m, bevel_m, w - bevel_m * 2.0, h - bevel_m * 2.0)
+		target.draw_rect(inner_r, Color(0.24, 0.34, 0.48, 0.34), false, 1.0)
+		target.draw_line(inner_r.position, Vector2(inner_r.end.x, inner_r.position.y), Color(0.95, 0.80, 0.46, 0.36), 1.0)
+		target.draw_line(Vector2(inner_r.position.x, inner_r.end.y), inner_r.end, Color(0.02, 0.03, 0.05, 0.72), 1.4)
+
+		# Forged antique-brass L-shaped corner brackets inset 4px from outer PanelContainer frame
+		# Top-left
+		target.draw_line(Vector2(pad, pad + arm), Vector2(pad, pad), col_hi, thick)
+		target.draw_line(Vector2(pad, pad), Vector2(pad + arm, pad), col_hi, thick)
+		# Top-right
+		target.draw_line(Vector2(w - pad - arm, pad), Vector2(w - pad, pad), col_hi, thick)
+		target.draw_line(Vector2(w - pad, pad), Vector2(w - pad, pad + arm), col_hi, thick)
+		# Bottom-left
+		target.draw_line(Vector2(pad, h - pad - arm), Vector2(pad, h - pad), col_mid, thick)
+		target.draw_line(Vector2(pad, h - pad), Vector2(pad + arm, h - pad), col_mid, thick)
+		# Bottom-right
+		target.draw_line(Vector2(w - pad - arm, h - pad), Vector2(w - pad, h - pad), col_mid, thick)
+		target.draw_line(Vector2(w - pad, h - pad - arm), Vector2(w - pad, h - pad), col_mid, thick)
+
+		var r_off: float = 9.0 if compact else 11.5
+		var r_rad: float = 1.5 if compact else 2.1
 		for rv: Vector2 in [
 			Vector2(r_off, r_off), Vector2(w - r_off, r_off),
 			Vector2(r_off, h - r_off), Vector2(w - r_off, h - r_off),
 		]:
-			deco.draw_circle(rv, r_rad + 0.8, Color(0.05, 0.06, 0.09, 0.85))
-			deco.draw_circle(rv, r_rad, col_hi)
+			target.draw_circle(rv, r_rad + 0.8, Color(0.05, 0.06, 0.09, 0.85))
+			target.draw_circle(rv, r_rad, col_hi)
 	)
-	target.add_child(deco)
 
 
 func get_emblem_texture() -> Texture2D:

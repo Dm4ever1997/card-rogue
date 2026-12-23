@@ -205,7 +205,16 @@ func test_k7_liftoff_tactical_drill_and_ui_polish() -> bool:
 	assert_true(sub_pill != null, "P2-A: TitleOverlay mounts PrologueSubPill")
 	if sub_pill != null:
 		var pill_sb: StyleBoxFlat = sub_pill.get_theme_stylebox("panel") as StyleBoxFlat
-		assert_true(pill_sb != null and pill_sb.content_margin_left >= 32.0 and pill_sb.content_margin_right >= 32.0, "P2-A: 序章 · 断光 pill has >=32px left/right padding")
+		assert_true(pill_sb != null and pill_sb.content_margin_left >= 34.0 and pill_sb.content_margin_right >= 34.0, "P2-A: 序章 · 断光 pill has >=34px left/right padding")
+		assert_eq(sub_pill.find_child("BrassIndustrialFrame", true, false), null, "P2-A: brass corners drawn directly on outer PanelContainer (not inner child)")
+		var sub_lbl: Label = sub_pill.find_child("PrologueSubLabel", true, false) as Label
+		assert_true(sub_lbl != null, "P2-A: PrologueSubLabel present inside PrologueSubPill")
+		if sub_lbl != null:
+			var inset_v: float = float(sub_pill.get_meta("brass_frame_inset", 4.0))
+			var arm_v: float = float(sub_pill.get_meta("brass_frame_arm", 10.0))
+			var left_clear: float = sub_lbl.position.x - (inset_v + arm_v)
+			var right_clear: float = (sub_pill.size.x - inset_v - arm_v) - (sub_lbl.position.x + sub_lbl.size.x)
+			assert_true(left_clear >= 16.0 and right_clear >= 16.0, "P2-A: >=16px clearance between brass L-corners and text (L=%.1f R=%.1f)" % [left_clear, right_clear])
 
 	var end_has_drill: bool = false
 	var end_has_demo: bool = false
