@@ -10,7 +10,9 @@ var modules: Array[String] = []
 var turn: int = 0
 var phase: String = "init"
 var result: String = "ongoing"
-var grid_size: int = 6
+var grid_width: int = 6
+var grid_height: int = 3
+var grid_size: int = 18
 var enemy_dmg_mult_pct: int = 100
 
 # Player state
@@ -18,7 +20,7 @@ var player_hp: int = 10000
 var player_max_hp: int = 10000
 var player_shield: int = 0
 var player_dodge: int = 0
-var player_tile: int = 1
+var player_tile: int = 7
 var ep: int = 4
 var ep_max: int = 4
 var current_element: String = "kinetic"
@@ -102,14 +104,25 @@ func push_visual_event(ev: Dictionary) -> void:
 
 
 func _init() -> void:
-	init_empty_tiles(6)
+	init_empty_tiles(6, 3)
 
 
-func init_empty_tiles(sz: int) -> void:
-	grid_size = sz
+## 2D battlefield: width × height tiles, index = y * width + x (y = 0 back row, y = height - 1 front row).
+func init_empty_tiles(width: int, height: int = 1) -> void:
+	grid_width = maxi(1, width)
+	grid_height = maxi(1, height)
+	grid_size = grid_width * grid_height
 	tile_effects = []
-	for _i: int in range(sz):
+	for _i: int in range(grid_size):
 		tile_effects.append({})
+
+
+func tile_x(tile_idx: int) -> int:
+	return posmod(tile_idx, grid_width)
+
+
+func tile_y(tile_idx: int) -> int:
+	return int(float(tile_idx - posmod(tile_idx, grid_width)) / float(grid_width))
 
 
 func is_critical() -> bool:
@@ -153,8 +166,11 @@ func get_entity_at_tile(tile_idx: int) -> Dictionary:
 			continue
 		var etile: int = int(e.get("tile", -1))
 		var sz: int = int(e.get("size_tiles", 1))
-		if tile_idx >= etile and tile_idx < etile + sz:
-			return { "kind": "enemy", "uid": int(e.get("uid", -1)) }
+		# Multi-tile enemies span adjacent columns of the SAME row only.
+		if etile >= 0 and tile_y(etile) == tile_y(tile_idx):
+			var dx: int = tile_x(tile_idx) - tile_x(etile)
+			if dx >= 0 and dx < sz:
+				return { "kind": "enemy", "uid": int(e.get("uid", -1)) }
 	for o: Dictionary in obstacles:
 		if not bool(o.get("alive", false)):
 			continue

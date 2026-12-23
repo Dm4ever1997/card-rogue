@@ -25,6 +25,7 @@ func _initialize() -> void:
 		"test_tile_upgrades_and_reactions",
 		"test_mutations_modules_and_exhaust",
 		"test_visual_events_feed",
+		"test_2d_grid_and_center_pull",
 	]
 	for t: String in tests:
 		if call(t) != true:
@@ -228,12 +229,12 @@ func test_overload_and_wild_overdrive() -> bool:
 	eng.state.current_element = "thermal"
 	eng.state.player_shield = 1000
 	var e0: Dictionary = eng.state.enemies[0]
-	var e0_uid: int = int(e0.get("uid", -1))
+	var _e0_uid: int = int(e0.get("uid", -1))
 	e0["hp"] = 5000
 	e0["shield"] = 0
 	e0["weak"] = ""
 	e0["resist"] = ""
-	e0["tile"] = 3
+	e0["tile"] = 9 # (3,1): Manhattan 2 from the player at tile 7 (1,1)
 	eng.state.enemies[1]["alive"] = false
 
 	# Critical zone (+35% element dmg)
@@ -456,9 +457,9 @@ func test_mutations_modules_and_exhaust() -> bool:
 	var mods: Array[String] = ["opening_wells", "collision_refund", "overdrive_reactor"]
 	var eng: BattleEngine = BattleEngine.create_battle(gd, "z1_riot_pair", "catapult", 123, [], mods)
 	eng.state.current_weather_id = "calm"
-	# opening_wells placed gravity_well under enemies at tile 3 and 4
-	assert_eq(str(eng.state.tile_effects[3].get("kind", "")), "gravity_well", "opening_wells tile 3")
-	assert_eq(str(eng.state.tile_effects[4].get("kind", "")), "gravity_well", "opening_wells tile 4")
+	# opening_wells placed gravity_well under enemies at tile 9 and 15 (2D 6x3)
+	assert_eq(str(eng.state.tile_effects[9].get("kind", "")), "gravity_well", "opening_wells tile 9")
+	assert_eq(str(eng.state.tile_effects[15].get("kind", "")), "gravity_well", "opening_wells tile 15")
 
 	# field_patch exhausts after play (player_max_hp is 6500)
 	eng.state.player_hp = 4000
@@ -573,4 +574,162 @@ func test_visual_events_feed() -> bool:
 	assert_true(seen_types.has("damage"), "damage visual event emitted")
 	assert_true(seen_types.has("overdrive"), "overdrive visual event emitted")
 	assert_true(h_before.length() > 0, "hash non-empty")
+	return true
+
+
+
+func _fresh_2d_engine(enc_id: String, core_id: String, seed_val: int) -> BattleEngine:
+	var eng: BattleEngine = BattleEngine.create_battle(gd, enc_id, core_id, seed_val)
+	eng.state.current_weather_id = "calm"
+	eng.state.weather_overclock_id = ""
+	eng.state.weather_overclock_turns = 0
+	for ti: int in range(eng.state.grid_size):
+		eng.state.tile_effects[ti] = {}
+	for o: Dictionary in eng.state.obstacles:
+		o["alive"] = false
+	for e: Dictionary in eng.state.enemies:
+		e["hp"] = 6000
+		e["max_hp"] = 6000
+		e["shield"] = 0
+		e["statuses"] = {}
+	eng.drain_visual_events()
+	return eng
+
+
+func test_2d_grid_and_center_pull() -> bool:
+	# --- Coordinates & layout ---
+	var eng: BattleEngine = _fresh_2d_engine("z1_alley_ambush", "furnace", 2026)
+	var st: BattleState = eng.state
+	assert_eq(st.grid_width, 6, "2D grid width 6")
+	assert_eq(st.grid_height, 3, "2D grid height 3")
+	assert_eq(st.grid_size, 18, "2D grid size 18")
+	assert_eq(st.tile_effects.size(), 18, "18 tile effect slots")
+	assert_eq(st.player_tile, 7, "player starts at tile 7 (x=1, y=1)")
+	assert_eq(GridSystem.tile_of(st, 1, 1), 7, "tile_of(1,1) == 7")
+	assert_eq(GridSystem.tile_of(st, 6, 0), -1, "tile_of off-grid == -1")
+	assert_eq(GridSystem.xy_of(st, 15), Vector2i(3, 2), "xy_of(15) == (3,2)")
+	assert_eq(GridSystem.manhattan(st, 7, 15), 3, "manhattan(7,15) == 3")
+	assert_true(GridSystem.are_adjacent(st, 7, 13), "7 and 13 are vertically adjacent")
+	assert_true(not GridSystem.are_adjacent(st, 5, 6), "5 and 6 are NOT adjacent (row wrap)")
+	assert_eq(GridSystem.neighbors4(st, 0).size(), 2, "corner tile has 2 neighbours")
+	assert_eq(GridSystem.neighbors4(st, 7).size(), 4, "centre tile has 4 neighbours")
+	assert_eq(GridSystem.tiles_in_radius(st, 7, 1).size(), 5, "radius-1 diamond has 5 tiles")
+	assert_eq(GridSystem.step(st, 5, GridSystem.DIR_RIGHT), -1, "stepping right off column 5 hits the wall")
+	assert_eq(GridSystem.direction_to(st, 7, 9), GridSystem.DIR_RIGHT, "direction 7->9 is right")
+	assert_eq(GridSystem.direction_to(st, 9, 15), GridSystem.DIR_DOWN, "direction 9->15 is down")
+
+	# --- Range bands use 2D Manhattan distance ---
+	assert_true(GridSystem.is_in_range(st, "close", 15, 1), "close reaches front column (3,2) from centre")
+	assert_true(not GridSystem.is_in_range(st, "close", 17, 1), "close does not reach (5,2)")
+	assert_true(GridSystem.is_in_range(st, "mid", 17, 1), "mid reaches (5,2) from centre")
+
+	# --- 4-way displacement, walls ---
+	var e0: Dictionary = st.enemies[0]
+	var e1: Dictionary = st.enemies[1]
+	var e0_uid: int = int(e0.get("uid", -1))
+	e1["alive"] = false
+	e0["tile"] = 9
+	var mv_down: int = GridSystem.displace_unit_dir(st, "enemy", e0_uid, GridSystem.DIR_DOWN, 1, eng)
+	assert_eq(mv_down, 1, "enemy moved down 1")
+	assert_eq(int(e0.get("tile", 0)), 15, "enemy now at tile 15 (front row)")
+	var hp_wall: int = int(e0.get("hp", 0))
+	var mv_wall: int = GridSystem.displace_unit_dir(st, "enemy", e0_uid, GridSystem.DIR_DOWN, 1, eng)
+	assert_eq(mv_wall, 0, "front-row enemy cannot move further down")
+	assert_eq(hp_wall - int(e0.get("hp", 0)), 400, "bottom wall slam deals 400 collision dmg")
+	assert_eq(GridSystem.displace_unit(st, "enemy", e0_uid, 1, eng), 1, "legacy displace_unit moves right")
+	assert_eq(int(e0.get("tile", 0)), 16, "legacy wrapper moved to tile 16")
+
+	# --- push / pull default directions & explicit direction ---
+	e0["tile"] = 9
+	eng.state.active_phase_bonus = ""
+	var ctx: Dictionary = { "target_enemy_uid": e0_uid, "target_tile": -1, "element": "universal", "scope": "universal" }
+	eng.run_op_queue([{ "op": "push", "value": 1, "target": "enemy" }] as Array[Dictionary], ctx)
+	assert_eq(int(e0.get("tile", 0)), 10, "push defaults to away from player (right)")
+	eng.run_op_queue([{ "op": "pull", "value": 1, "target": "enemy" }] as Array[Dictionary], ctx)
+	assert_eq(int(e0.get("tile", 0)), 9, "pull defaults to toward player (left)")
+	eng.run_op_queue([{ "op": "push", "value": 1, "target": "enemy", "direction": "up" }] as Array[Dictionary], ctx)
+	assert_eq(int(e0.get("tile", 0)), 3, "push with direction up moves to back row")
+
+	# --- move_self toward/away from nearest enemy ---
+	e0["tile"] = 9
+	st.player_tile = 7
+	eng.run_op_queue([{ "op": "move_self", "delta": 1 }] as Array[Dictionary], ctx)
+	assert_eq(st.player_tile, 8, "move_self +1 steps toward nearest enemy")
+	eng.run_op_queue([{ "op": "move_self", "delta": -2 }] as Array[Dictionary], ctx)
+	assert_eq(st.player_tile, 6, "move_self -2 retreats away from nearest enemy")
+	eng.run_op_queue([{ "op": "move_self", "delta": 1, "direction": "down" }] as Array[Dictionary], ctx)
+	assert_eq(st.player_tile, 12, "move_self with direction down changes row")
+	st.player_tile = 7
+
+	# --- 2D enemy intents ---
+	var act_f2: Dictionary = { "range_pattern": "front_2" }
+	var f2_mid: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, act_f2)
+	assert_true(f2_mid.has(7) and f2_mid.has(8) and f2_mid.has(2) and f2_mid.has(14), "front_2 from (3,1) covers 8, 7, 2, 14")
+	e0["tile"] = 15
+	var f2_low: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, act_f2)
+	assert_true(not f2_low.has(7), "front_2 from (3,2) misses player at (1,1)")
+	assert_true(f2_low.has(13) and f2_low.has(14) and f2_low.has(8), "front_2 from (3,2) covers 14, 13, 8")
+	var row_t: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, { "range_pattern": "row" })
+	assert_eq(row_t.size(), 5, "row pattern covers the rest of the enemy row")
+	var prow_t: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, { "range_pattern": "player_row" })
+	assert_true(prow_t.has(7) and prow_t.size() == 6, "player_row covers the full player row")
+	var pcol_t: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, { "range_pattern": "player_col" })
+	assert_eq(pcol_t, [1, 7, 13] as Array[int], "player_col covers the player column")
+	var adj_t: Array[int] = GridSystem.compute_enemy_intent_tiles(st, e0, { "range_pattern": "player_and_adj" })
+	assert_eq(adj_t.size(), 5, "player_and_adj covers player + 4 neighbours")
+
+	# --- 2-tile boss: same-row footprint, vertical moves, blocked chain ---
+	var b_eng: BattleEngine = _fresh_2d_engine("z1_boss_sweeper", "furnace", 66)
+	var bs: BattleState = b_eng.state
+	var boss: Dictionary = bs.enemies[0]
+	var mortar: Dictionary = bs.enemies[1]
+	var boss_uid: int = int(boss.get("uid", -1))
+	assert_eq(GridSystem.enemy_footprint(bs, boss), [9, 10] as Array[int], "boss footprint is 9,10 (same row)")
+	assert_eq(str(bs.get_entity_at_tile(10).get("kind", "")), "enemy", "boss occupies tile 10")
+	assert_true(bs.get_entity_at_tile(11).is_empty(), "boss does not occupy tile 11")
+	assert_true(not GridSystem.can_place_footprint(bs, 5, 2), "2-wide footprint at column 5 would cross the row edge")
+	mortar["tile"] = 4
+	var b_mv: int = GridSystem.displace_unit_dir(bs, "enemy", boss_uid, GridSystem.DIR_DOWN, 1, b_eng)
+	assert_eq(b_mv, 1, "boss moved down 1 as a whole")
+	assert_eq(int(boss.get("tile", 0)), 15, "boss now spans 15,16")
+	GridSystem.displace_unit_dir(bs, "enemy", boss_uid, GridSystem.DIR_UP, 1, b_eng)
+	var m_hp: int = int(mortar.get("hp", 0))
+	var b_up: int = GridSystem.displace_unit_dir(bs, "enemy", boss_uid, GridSystem.DIR_UP, 1, b_eng)
+	assert_eq(b_up, 0, "boss blocked by mortar on the back row")
+	assert_eq(int(boss.get("tile", 0)), 9, "boss stays on 9,10 after blocked step")
+	assert_true(int(mortar.get("hp", 0)) < m_hp, "blocking mortar took collision damage")
+
+	# --- pull_to_center: micro_well gathers enemies into the well ---
+	var g_eng: BattleEngine = _fresh_2d_engine("z1_alley_ambush", "singularity", 4242)
+	var gs: BattleState = g_eng.state
+	var g0: Dictionary = gs.enemies[0]
+	var g1: Dictionary = gs.enemies[1]
+	g0["tile"] = 4
+	g1["tile"] = 16
+	gs.current_element = "gravity"
+	gs.ep = 4
+	var mw: CardInstance = _make_hand_card(g_eng, "micro_well")
+	var g0_hp: int = int(g0.get("hp", 0))
+	var g1_hp: int = int(g1.get("hp", 0))
+	var mw_res: Dictionary = g_eng.play_card(mw.instance_id, { "tile": 10 })
+	assert_eq(bool(mw_res.get("ok", false)), true, "micro_well plays on an empty centre tile")
+	assert_eq(str(gs.tile_effects[10].get("kind", "")), "gravity_well", "micro_well placed the well at tile 10")
+	assert_eq(int(g0.get("tile", 0)), 10, "nearest enemy dragged into the well centre")
+	assert_eq(int(g1.get("tile", 0)), 16, "second enemy blocked by the gathered enemy")
+	assert_true(int(g0.get("hp", 0)) < g0_hp and int(g1.get("hp", 0)) < g1_hp, "gather collision damaged both enemies")
+
+	# --- pull_to_center never passes the centre ---
+	var c_eng: BattleEngine = _fresh_2d_engine("z1_alley_ambush", "furnace", 99)
+	var cs: BattleState = c_eng.state
+	cs.enemies[1]["alive"] = false
+	var c0: Dictionary = cs.enemies[0]
+	c0["tile"] = 10
+	var c_ctx: Dictionary = { "target_enemy_uid": -1, "target_tile": -1, "element": "universal", "scope": "universal" }
+	c_eng.run_op_queue([{ "op": "pull_to_center", "center": "player", "radius": 3, "steps": 5, "target": "all_enemies" }] as Array[Dictionary], c_ctx)
+	assert_eq(int(c0.get("tile", 0)), 8, "pull_to_center stops next to the centre unit")
+	assert_eq(cs.player_tile, 7, "centre unit (player) was not displaced")
+	var far: Dictionary = c0
+	far["tile"] = 5
+	c_eng.run_op_queue([{ "op": "pull_to_center", "center": "player", "radius": 2, "steps": 1, "target": "all_enemies" }] as Array[Dictionary], c_ctx)
+	assert_eq(int(far.get("tile", 0)), 5, "enemies outside the radius are untouched")
 	return true

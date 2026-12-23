@@ -53,9 +53,10 @@
 | `self_damage` | `value`, `ignore_shield` | 造成自伤（用于背水/过热残渣） |
 | `shift_element` | `element`, `free`, `double_bonus` | 切换主元素，可指定免费或双倍相变红利 |
 | `dual_element_resolve` | `value` | 若本回合切过态，使形态牌依次结算前后双元素效果 |
-| `move_self` | `delta` | 玩家沿 6 格战线位移（负=左退，正=右进） |
-| `push` | `value`, `target` | 将目标向右击退并触发牛顿摆碰撞 |
-| `pull` | `value`, `target` | 将目标向左拉近并触发牛顿摆碰撞 |
+| `move_self` | `delta`, `direction?` | 玩家在 6×3 战场位移；无 `direction` 时 `delta>0` 朝最近敌人、`delta<0` 远离最近敌人；`direction`=`left/right/up/down` 时沿该方向（负 delta 反向） |
+| `push` | `value`, `target`, `direction?` | 将目标远离玩家击退（或沿指定方向），多目标远→近结算并触发牛顿摆碰撞 |
+| `pull` | `value`, `target`, `direction?` | 将目标朝玩家拉近（或沿指定方向），多目标近→远结算并触发牛顿摆碰撞 |
+| `pull_to_center` | `center`, `radius`, `steps`, `target` | `center`=`target_tile`(需选格)/`player`/`enemy_tile`；把曼哈顿 `radius` 内敌人逐格向中心拖拽至多 `steps` 步、不越过中心；`target`=`all_enemies`/`enemy` |
 | `spawn_obstacle` | `obstacle_id`, `turns`, `target` | 在空格生成力场墙或铁桶障碍 |
 | `place_tile` | `tile_id`, `turns`, `target` | 铺设地面标记（同系升阶、异系反应） |
 | `apply_status` | `status`, `value`, `turns`, `target` | 附加状态（`burn`, `weaken`, `vulnerable`, `collapse`, `no_shield`, `anchor_self`, `burn_mult_turn`, `next_thermal_extra_turn` 等） |
@@ -81,3 +82,4 @@
 ## History
 - 2026-12-22: designed.
 - 2026-12-22: `player_base_hp` 从 `10000` 校准为 `6500`（D-009）。
+- 2026-12-23: `move_self` / `push` / `pull` 支持 2D 方向，新增 `pull_to_center`（D-010）。

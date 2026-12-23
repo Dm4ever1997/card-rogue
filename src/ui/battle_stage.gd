@@ -4,7 +4,25 @@ extends Control
 signal tile_clicked(tile_index: int)
 signal tile_hovered(tile_index: int)
 
-const GRID_SIZE: int = 6
+const GRID_W: int = 6
+const GRID_H: int = 3
+const GRID_SIZE: int = 18
+const ROW_LABELS: Array[String] = ["后排", "中排", "前排"]
+const SAFE_TOP_Y: float = 170.0 # below top bar (0..54) + unit info bar (58..166)
+const SAFE_BOTTOM_PAD: float = 240.0 # bottom hand console is 236 px tall
+const OCCLUDER_ALPHA: float = 0.32
+
+## Per-backdrop floor calibration (normalised to the backdrop image): the 6x3 battlefield quad
+## tl/tr = far (back row) corners, bl/br = near (front row) corners; `v` = row boundaries in depth.
+## Calibrated offline with a PIL overlay (see docs/CHANGELOG-2026-12-23-2d-grid.md). Changing a
+## backdrop image REQUIRES re-calibrating its entry here.
+const BG_GRID: Dictionary = {
+	"bg_zone1_dock_2d": { "tl": Vector2(0.10, 0.39), "tr": Vector2(0.90, 0.39), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_zone2_smelter_2d": { "tl": Vector2(0.10, 0.445), "tr": Vector2(0.90, 0.445), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_zone2_gale_shaft_2d": { "tl": Vector2(0.10, 0.465), "tr": Vector2(0.90, 0.465), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+	"bg_zone3_arbiter_2d": { "tl": Vector2(0.12, 0.43), "tr": Vector2(0.88, 0.43), "bl": Vector2(0.04, 0.665), "br": Vector2(0.96, 0.665), "v": [0.0, 0.30, 0.63, 1.0] },
+}
+const BG_GRID_DEFAULT: Dictionary = { "tl": Vector2(0.10, 0.42), "tr": Vector2(0.90, 0.42), "bl": Vector2(0.03, 0.665), "br": Vector2(0.97, 0.665), "v": [0.0, 0.30, 0.63, 1.0] }
 
 const UNIT_HEIGHT_SCALE: Dictionary = {
 	"barrel": 0.56,
@@ -38,6 +56,8 @@ var _hovered_enemy_uid: int = -1
 var _danger_dmg_map: Dictionary[int, int] = {}
 var _preview_push_delta: int = 0
 var _preview_push_tile: int = -1
+var _hover_unit_key: String = ""
+var _layout_mode: String = ""
 
 var _anim_t: float = 0.0
 var _combo_step: int = 0
@@ -89,7 +109,7 @@ func _init() -> void:
 	_summon_holder = Control.new()
 	_summon_holder.z_index = 4
 	_summon_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_summon_holder.position = Vector2(28.0, 74.0)
+	_summon_holder.position = Vector2(28.0, 170.0)
 	_summon_holder.size = Vector2(260.0, 92.0)
 	add_child(_summon_holder)
 
@@ -115,66 +135,225 @@ func get_backdrop_texture() -> Texture2D:
 	return _bg_rect.texture if _bg_rect != null else null
 
 
-func _deck_floor_y() -> float:
-	# Clean vertical clearance so unit HP bars & status chips NEVER kiss hand cards!
-	var top_safe: float = 64.0
-	var bot_safe: float = maxf(top_safe + 245.0, size.y - 286.0)
-	return bot_safe
+# ---------------------------------------------------------------------------
+# Layout profile (CARD_ROGUE_LAYOUT = A | B | C, default C)
+# ---------------------------------------------------------------------------
+
+func get_layout_mode() -> String:
+	if _layout_mode == "":
+		var env: String = OS.get_environment("CARD_ROGUE_LAYOUT").strip_edges().to_upper()
+		_layout_mode = env if env in ["A", "B", "C"] else "C"
+	return _layout_mode
+
+
+func _layout_profile() -> Dictionary:
+	match get_layout_mode():
+		"A":
+			return { "id": "A", "token_scale": 0.94, "row_scale_min": 0.80, "body_frac": 0.30 }
+		"B":
+			return { "id": "B", "token_scale": 0.86, "row_scale_min": 0.75, "body_frac": 0.30 }
+	return { "id": "C", "token_scale": 0.80, "row_scale_min": 0.70, "body_frac": 0.30 }
+
+
+func get_row_label_texts() -> Array[String]:
+	return ROW_LABELS.duplicate()
+
+
+# ---------------------------------------------------------------------------
+# Perspective grid geometry (per-backdrop BG_GRID mapped through the cover-fit backdrop)
+# ---------------------------------------------------------------------------
+
+func get_backdrop_key() -> String:
+	var tex: Texture2D = _bg_rect.texture if _bg_rect != null else null
+	if tex == null or tex.resource_path == "":
+		return ""
+	return tex.resource_path.get_file().get_basename()
+
+
+func _bg_grid_cfg() -> Dictionary:
+	return BG_GRID.get(get_backdrop_key(), BG_GRID_DEFAULT) as Dictionary
+
+
+## Maps a point normalised to the backdrop image into stage-local pixels (STRETCH_KEEP_ASPECT_COVERED).
+func bg_norm_to_local(n: Vector2) -> Vector2:
+	var tex: Texture2D = _bg_rect.texture if _bg_rect != null else null
+	var ts: Vector2 = tex.get_size() if tex != null else Vector2(1672.0, 941.0)
+	if ts.x <= 0.0 or ts.y <= 0.0 or size.x <= 0.0 or size.y <= 0.0:
+		return n * size
+	var sc: float = maxf(size.x / ts.x, size.y / ts.y)
+	var drawn: Vector2 = ts * sc
+	var off: Vector2 = (size - drawn) * 0.5
+	return off + n * drawn
+
+
+## Screen-space corners [tl, tr, bl, br] of the whole battlefield, squeezed into the HUD safe band.
+func _grid_corners() -> Array[Vector2]:
+	var cfg: Dictionary = _bg_grid_cfg()
+	var tl: Vector2 = bg_norm_to_local(cfg["tl"] as Vector2)
+	var c_tr: Vector2 = bg_norm_to_local(cfg["tr"] as Vector2)
+	var bl: Vector2 = bg_norm_to_local(cfg["bl"] as Vector2)
+	var br: Vector2 = bg_norm_to_local(cfg["br"] as Vector2)
+	var safe_bot: float = maxf(SAFE_TOP_Y + 140.0, size.y - SAFE_BOTTOM_PAD)
+	var top_y: float = minf(tl.y, c_tr.y)
+	var bot_y: float = maxf(bl.y, br.y)
+	if bot_y > safe_bot and bot_y > top_y + 1.0:
+		# Ultra-wide viewports crop the backdrop vertically: compress depth so the front row stays visible.
+		var k: float = maxf(0.35, (safe_bot - top_y) / (bot_y - top_y))
+		bl.y = top_y + (bl.y - top_y) * k
+		br.y = top_y + (br.y - top_y) * k
+	return [tl, c_tr, bl, br]
+
+
+func _row_bounds() -> Array[float]:
+	var out: Array[float] = []
+	for vv: Variant in (_bg_grid_cfg().get("v", [0.0, 0.30, 0.63, 1.0]) as Array):
+		out.append(float(vv))
+	while out.size() < GRID_H + 1:
+		out.append(1.0)
+	return out
+
+
+## u = 0..1 across the battlefield (left to right), v = 0..1 in depth (back to front).
+func grid_point(u: float, v: float) -> Vector2:
+	var c: Array[Vector2] = _grid_corners()
+	var left: Vector2 = c[0].lerp(c[2], v)
+	var right: Vector2 = c[1].lerp(c[3], v)
+	return left.lerp(right, u)
+
+
+func _tile_xy(tile_idx: int) -> Vector2i:
+	var t: int = clampi(tile_idx, 0, GRID_SIZE - 1)
+	var x: int = t % GRID_W
+	return Vector2i(x, int(float(t - x) / float(GRID_W)))
+
+
+## Tile quad corners in stage-local space: [top-left, top-right, bottom-right, bottom-left].
+func get_tile_quad(tile_idx: int) -> PackedVector2Array:
+	var p: Vector2i = _tile_xy(tile_idx)
+	var vb: Array[float] = _row_bounds()
+	var u0: float = float(p.x) / float(GRID_W)
+	var u1: float = float(p.x + 1) / float(GRID_W)
+	return PackedVector2Array([
+		grid_point(u0, vb[p.y]), grid_point(u1, vb[p.y]),
+		grid_point(u1, vb[p.y + 1]), grid_point(u0, vb[p.y + 1]),
+	])
 
 
 func get_tile_rect(tile_idx: int) -> Rect2:
-	var max_span: float = minf(size.x - 56.0, 1220.0)
-	var usable_span: float = maxf(640.0, max_span)
-	var gap: float = 10.0
-	var tw: float = (usable_span - gap * float(GRID_SIZE - 1)) / float(GRID_SIZE)
-	var start_x: float = (size.x - usable_span) * 0.5
-	var floor_y: float = _deck_floor_y()
-	var top_y: float = clampf(size.y * 0.11, 58.0, 96.0)
-	var th: float = minf(386.0, floor_y - top_y)
-	var x: float = start_x + float(tile_idx) * (tw + gap)
-	var y: float = floor_y - th
-	return Rect2(x, y, tw, th)
+	var q: PackedVector2Array = get_tile_quad(tile_idx)
+	var r: Rect2 = Rect2(q[0], Vector2.ZERO)
+	for pt: Vector2 in q:
+		r = r.expand(pt)
+	return r
 
 
+## Foot anchor (floor centre) of a tile in stage-local space.
+func get_tile_foot_local(tile_idx: int) -> Vector2:
+	var p: Vector2i = _tile_xy(tile_idx)
+	var vb: Array[float] = _row_bounds()
+	return grid_point((float(p.x) + 0.5) / float(GRID_W), (vb[p.y] + vb[p.y + 1]) * 0.5)
+
+
+func get_tile_floor_global(tile_idx: int) -> Vector2:
+	return global_position + get_tile_foot_local(tile_idx)
+
+
+## Body-centre point above a tile (used by VFX, aim arrows and card launch targets).
 func get_tile_center_global(tile_idx: int) -> Vector2:
-	var r: Rect2 = get_tile_rect(clampi(tile_idx, 0, GRID_SIZE - 1))
-	return global_position + r.position + Vector2(r.size.x * 0.5, r.size.y * 0.48)
+	var t: int = clampi(tile_idx, 0, GRID_SIZE - 1)
+	return global_position + get_tile_foot_local(t) - Vector2(0.0, _body_h_for(t, "") * 0.45)
+
+
+func _row_scale(tile_idx: int) -> float:
+	var prof: Dictionary = _layout_profile()
+	var p: Vector2i = _tile_xy(tile_idx)
+	var vb: Array[float] = _row_bounds()
+	var depth: float = (vb[p.y] + vb[p.y + 1]) * 0.5
+	return lerpf(float(prof["row_scale_min"]), 1.0, depth)
+
+
+func _body_h_for(tile_idx: int, def_id: String) -> float:
+	var prof: Dictionary = _layout_profile()
+	var scale_h: float = float(UNIT_HEIGHT_SCALE.get(def_id, 0.90))
+	var base_h: float = clampf(size.y * float(prof["body_frac"]), 150.0, 290.0)
+	return maxf(70.0, base_h * float(prof["token_scale"]) * scale_h * _row_scale(tile_idx))
 
 
 func get_tile_at_local_pos(pos: Vector2) -> int:
+	# Character art sits ABOVE the floor, so unit sprites win the hit test before floor tiles.
+	var tok_tile: int = _token_hit_tile(pos)
+	if tok_tile >= 0:
+		return tok_tile
 	for i: int in range(GRID_SIZE):
-		if get_tile_rect(i).grow(6.0).has_point(pos):
+		if Geometry2D.is_point_in_polygon(pos, get_tile_quad(i)):
 			return i
 	return -1
+
+
+func _token_hit_tile(pos: Vector2) -> int:
+	var best_tile: int = -1
+	var best_z: int = -999
+	for k: String in _tokens.keys():
+		var tok: UnitToken = _tokens[k]
+		if not is_instance_valid(tok) or not tok.visible or tok.is_dying():
+			continue
+		if not tok.get_hit_rect_local().has_point(pos):
+			continue
+		var z: int = tok.z_index * 100 + (50 if k == _hover_unit_key else 0) + _tile_xy(tok.current_tile).y
+		if z > best_z:
+			best_z = z
+			best_tile = tok.current_tile
+	return best_tile
 
 
 func get_unit_token_count() -> int:
 	return _tokens.size()
 
 
+func get_token_for_tile(tile_idx: int) -> UnitToken:
+	var k: String = _token_key_at_tile(tile_idx)
+	return _tokens[k] if (k != "" and _tokens.has(k)) else null
+
+
+func _token_key_at_tile(tile_idx: int) -> String:
+	if _state == null or tile_idx < 0 or tile_idx >= GRID_SIZE:
+		return ""
+	var occ: Dictionary = _state.get_entity_at_tile(tile_idx)
+	match str(occ.get("kind", "")):
+		"player":
+			return "player"
+		"enemy":
+			return "e_%d" % int(occ.get("uid", -1))
+		"obstacle":
+			return "o_%d" % int(occ.get("uid", -1))
+	return ""
+
+
+## Global anchor rect for a hover tooltip: the unit art when a unit stands there, else the tile.
+func get_tooltip_anchor_rect(tile_idx: int) -> Rect2:
+	var tok: UnitToken = get_token_for_tile(tile_idx)
+	if tok != null:
+		var hr: Rect2 = tok.get_hit_rect_local()
+		return Rect2(global_position + hr.position, hr.size)
+	var tile_r: Rect2 = get_tile_rect(tile_idx)
+	return Rect2(global_position + tile_r.position, tile_r.size)
+
+
 func get_tooltip_at_tile(tile_idx: int) -> Dictionary:
 	if _state == null or tile_idx < 0 or tile_idx >= GRID_SIZE:
 		return {}
-	var occ: Dictionary = _state.get_entity_at_tile(tile_idx)
-	var kind: String = str(occ.get("kind", ""))
-	if kind == "player" and _tokens.has("player"):
-		return _tokens["player"].get_tooltip_data(_state)
-	if kind == "enemy":
-		var tk: String = "e_%d" % int(occ.get("uid", -1))
-		if _tokens.has(tk):
-			return _tokens[tk].get_tooltip_data(_state)
-	if kind == "obstacle":
-		var ok: String = "o_%d" % int(occ.get("uid", -1))
-		if _tokens.has(ok):
-			return _tokens[ok].get_tooltip_data(_state)
+	var tk: String = _token_key_at_tile(tile_idx)
+	if tk != "" and _tokens.has(tk):
+		return _tokens[tk].get_tooltip_data(_state)
 	var te: Dictionary = _state.tile_effects[tile_idx]
 	var tkind: String = str(te.get("kind", ""))
+	var xy: Vector2i = _tile_xy(tile_idx)
 	if tkind != "":
 		var tdef: Dictionary = _state.gd.get_tile(tkind)
 		return {
 			"title": UiTheme.tile_badge_text(te),
 			"color": UiTheme.tile_badge_color(te),
-			"body": str(tdef.get("desc", "")),
+			"body": "%s\n站位 (%d, %d) · %s · 剩 %dT" % [str(tdef.get("desc", "")), xy.x, xy.y, ROW_LABELS[xy.y], int(te.get("turns", 0))],
 		}
 	return {}
 
@@ -304,6 +483,7 @@ func sync_from_state(
 
 	_danger_dmg_map.clear()
 	_hovered_enemy_uid = -1
+	_hover_unit_key = _token_key_at_tile(_hover_tile)
 	if _hover_tile >= 0 and _hover_tile < GRID_SIZE:
 		var h_occ: Dictionary = state.get_entity_at_tile(_hover_tile)
 		if str(h_occ.get("kind", "")) == "enemy":
@@ -334,7 +514,7 @@ func sync_from_state(
 	var p_key: String = "player"
 	alive_keys[p_key] = true
 	var p_tok: UnitToken = _get_or_create_token(p_key)
-	p_tok.z_index = 4
+	p_tok.z_index = _depth_z(state.player_tile)
 	p_tok.set_environment_context(wind_val, rim_col, rim_dir, bounce_col)
 	p_tok.sync_player(state)
 	var p_rect: Rect2 = _token_rect(state.player_tile, 1, "417")
@@ -352,7 +532,7 @@ func sync_from_state(
 		var ek: String = "e_%d" % euid
 		alive_keys[ek] = true
 		var etok: UnitToken = _get_or_create_token(ek)
-		etok.z_index = 4
+		etok.z_index = _depth_z(int(e.get("tile", 0)))
 		etok.set_environment_context(wind_val, rim_col, -rim_dir, bounce_col)
 		etok.sync_enemy(state, e)
 		var erect: Rect2 = _token_rect(int(e.get("tile", 0)), int(e.get("size_tiles", 1)), eid)
@@ -372,7 +552,7 @@ func sync_from_state(
 		var ok: String = "o_%d" % ouid
 		alive_keys[ok] = true
 		var otok: UnitToken = _get_or_create_token(ok)
-		otok.z_index = 3
+		otok.z_index = _depth_z(int(o.get("tile", 0)))
 		otok.set_environment_context(wind_val, rim_col, -rim_dir, bounce_col)
 		otok.sync_obstacle(state, o)
 		var orect: Rect2 = _token_rect(int(o.get("tile", 0)), 1, oid)
@@ -397,6 +577,7 @@ func sync_from_state(
 		else:
 			dt.queue_free()
 
+	_apply_hover_occlusion()
 	_queue_all_redraws()
 
 
@@ -473,17 +654,63 @@ func _get_or_create_token(key: String) -> UnitToken:
 	return tok
 
 
+## Depth sort: front rows draw over back rows (z 4..6); the hovered unit is lifted to the top.
+func _depth_z(tile_idx: int) -> int:
+	return 4 + _tile_xy(tile_idx).y
+
+
+func _token_columns(tok: UnitToken) -> Array[int]:
+	var cols: Array[int] = []
+	var x0: int = _tile_xy(tok.current_tile).x
+	for i: int in range(maxi(1, tok.size_tiles)):
+		cols.append(x0 + i)
+	return cols
+
+
+## Hovering a unit lifts it to the top and fades units standing IN FRONT of it in the same column.
+func _apply_hover_occlusion() -> void:
+	var hov: UnitToken = _tokens[_hover_unit_key] if (_hover_unit_key != "" and _tokens.has(_hover_unit_key)) else null
+	var hov_cols: Array[int] = []
+	if hov != null:
+		hov_cols = _token_columns(hov)
+	var hov_row: int = _tile_xy(hov.current_tile).y if hov != null else -1
+	for k: String in _tokens.keys():
+		var tok: UnitToken = _tokens[k]
+		if not is_instance_valid(tok) or tok.is_dying():
+			continue
+		tok.z_index = _depth_z(tok.current_tile)
+		var fade: bool = false
+		if hov != null and tok != hov and _tile_xy(tok.current_tile).y > hov_row:
+			for c: int in _token_columns(tok):
+				if hov_cols.has(c):
+					fade = true
+					break
+		tok.set_occlusion_fade(OCCLUDER_ALPHA if fade else 1.0)
+	if hov != null:
+		hov.z_index = 8
+		hov.set_occlusion_fade(1.0)
+
+
+func get_hover_unit_key() -> String:
+	return _hover_unit_key
+
+
 func _token_rect(tile_idx: int, sz_tiles: int, def_id: String = "") -> Rect2:
-	var r0: Rect2 = get_tile_rect(clampi(tile_idx, 0, GRID_SIZE - 1))
-	var r1: Rect2 = get_tile_rect(clampi(tile_idx + sz_tiles - 1, 0, GRID_SIZE - 1))
-	var full: Rect2 = r0.merge(r1)
-	var floor_y: float = _deck_floor_y() + UnitToken.HUD_STRIP_H - 6.0
-	var scale_h: float = float(UNIT_HEIGHT_SCALE.get(def_id, 0.90))
-	var base_body_h: float = clampf(size.y * 0.43, 210.0, 326.0)
-	var body_h: float = clampf(base_body_h * scale_h, 130.0, minf(360.0, floor_y - 62.0))
-	var tok_h: float = body_h + UnitToken.HUD_STRIP_H
-	var tok_y: float = maxf(58.0, floor_y - tok_h)
-	return Rect2(full.position.x + 2.0, tok_y, full.size.x - 4.0, tok_h)
+	var t0: int = clampi(tile_idx, 0, GRID_SIZE - 1)
+	var t1: int = clampi(tile_idx + sz_tiles - 1, 0, GRID_SIZE - 1)
+	if _tile_xy(t1).y != _tile_xy(t0).y:
+		t1 = t0
+	# Feet stand on the tile centre (2-wide units: midpoint of both tiles); no pedestal under the boots.
+	var foot: Vector2 = (get_tile_foot_local(t0) + get_tile_foot_local(t1)) * 0.5
+	var q0: PackedVector2Array = get_tile_quad(t0)
+	var q1: PackedVector2Array = get_tile_quad(t1)
+	var span_w: float = maxf(40.0, q1[2].x - q0[3].x)
+	var body_h: float = _body_h_for(t0, def_id)
+	var w: float = maxf(span_w * 0.92, body_h * 1.02)
+	var tok_h: float = body_h + UnitToken.FOOT_PAD
+	var x: float = clampf(foot.x - w * 0.5, 2.0, maxf(2.0, size.x - w - 2.0))
+	var y: float = foot.y - body_h
+	return Rect2(x, y, w, tok_h)
 
 
 func play_battle_intro(state: BattleState, vfx: VfxLayer, juice: ArenaJuice, sfx: SfxSynth) -> void:
@@ -573,14 +800,14 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 			_tokens["player"].play_dodge_evade()
 		sfx.play("dodge_blink", -7.5)
 	elif t == "move":
-		var f_pos: Vector2 = get_tile_center_global(int(ev.get("from_tile", 0)))
+		var f_pos: Vector2 = get_tile_floor_global(int(ev.get("from_tile", 0)))
 		var to_t: int = int(ev.get("to_tile", 0))
-		var t_pos: Vector2 = get_tile_center_global(to_t)
+		var t_pos: Vector2 = get_tile_floor_global(to_t)
 		var dir_x: float = signf(t_pos.x - f_pos.x)
-		vfx.spawn_dust_puff(Vector2(f_pos.x, _deck_floor_y() - 6.0), dir_x, 7)
-		vfx.spawn_dust_puff(Vector2(t_pos.x, _deck_floor_y() - 6.0), -dir_x, 5)
+		vfx.spawn_dust_puff(f_pos - Vector2(0.0, 4.0), dir_x, 7)
+		vfx.spawn_dust_puff(t_pos - Vector2(0.0, 4.0), -dir_x, 5)
 	elif t == "tile_place":
-		var tp_pos: Vector2 = Vector2(get_tile_center_global(int(ev.get("tile", 0))).x, _deck_floor_y() - 10.0)
+		var tp_pos: Vector2 = get_tile_floor_global(int(ev.get("tile", 0))) - Vector2(0.0, 4.0)
 		var tid: String = str(ev.get("tile_id", ""))
 		var tc: Color = UiTheme.COL_THERMAL if (tid == "fire" or tid == "lava") else (UiTheme.COL_GRAVITY if tid.contains("well") else UiTheme.COL_KINETIC)
 		vfx.spawn_ring(tp_pos, 96.0 if bool(ev.get("upgraded", false)) else 70.0, tc, 0.30)
@@ -660,7 +887,7 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 		if dmg > 0:
 			vfx.spawn_number(dpos, "-%d%s" % [dmg, " 弱点!" if is_weak else ""], col, 1.44 if is_weak else (1.28 if heavy else 1.06))
 			vfx.spawn_burst(dpos, 30 if heavy else 16, col, 380.0 if heavy else 260.0, Vector2(1.0, -0.35))
-			vfx.spawn_dust_puff(Vector2(dpos.x, _deck_floor_y() - 6.0), 1.0, 6 if heavy else 3)
+			vfx.spawn_dust_puff(get_tile_floor_global(tile_i) - Vector2(0.0, 4.0), 1.0, 6 if heavy else 3)
 
 		if _tokens.has(tk):
 			var flash_c: Color = Color(2.0, 1.65, 0.65) if is_weak else Color(1.65, 1.52, 1.30)
@@ -693,7 +920,7 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 		vfx.spawn_ring(cpos, 114.0, UiTheme.COL_KINETIC, 0.34)
 		vfx.spawn_slash(cpos, 0.0, 92.0, Color("#E0F2FE"), true)
 		vfx.spawn_burst(cpos, 28, Color("#E0F2FE"), 410.0)
-		vfx.spawn_dust_puff(Vector2(cpos.x, _deck_floor_y() - 6.0), 0.0, 9)
+		vfx.spawn_dust_puff(get_tile_floor_global(int(ev.get("tile", 0))) - Vector2(0.0, 4.0), 0.0, 9)
 		vfx.spawn_number(cpos + Vector2(0, -24), "撞击 %d!" % int(ev.get("amount", 0)), UiTheme.COL_KINETIC, 1.28)
 		juice.add_trauma(0.54)
 		juice.punch_zoom(0.024, 0.18)
@@ -704,7 +931,7 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 		vfx.spawn_ring(bpos, 178.0, Color("#FB923C"), 0.48)
 		vfx.spawn_impact_flash(bpos, 120.0, Color("#FF7A3D"), 0.24)
 		vfx.spawn_burst(bpos, 42, UiTheme.COL_THERMAL, 460.0)
-		vfx.spawn_dust_puff(Vector2(bpos.x, _deck_floor_y() - 6.0), 0.0, 12)
+		vfx.spawn_dust_puff(get_tile_floor_global(int(ev.get("tile", 0))) - Vector2(0.0, 4.0), 0.0, 12)
 		vfx.spawn_number(bpos, "爆炸!", UiTheme.COL_GOLD, 1.52)
 		juice.add_trauma(0.78)
 		juice.punch_zoom(0.036, 0.26)
@@ -713,8 +940,8 @@ func _dispatch_single_event(ev: Dictionary, vfx: VfxLayer, juice: ArenaJuice, sf
 	elif t == "reaction":
 		var rpos: Vector2 = get_tile_center_global(int(ev.get("tile", 0)))
 		var rid: String = str(ev.get("id", ""))
-		var rtxt: String = "爆燃!" if rid == "deflagration" else ("熔核囚笼!" if rid == "molten_cage" else ("超重弹珠!" if rid == "heavy_pinball" else "火势助推!"))
-		var rcol: Color = UiTheme.COL_THERMAL if rid != "heavy_pinball" else UiTheme.COL_GRAVITY
+		var rtxt: String = "爆燃!" if rid == "deflagration" else ("熔核囚笼!" if rid == "molten_cage" else ("超重弹珠!" if rid == "heavy_pinball" else ("引力聚拢!" if rid == "gravity_gather" else "火势助推!")))
+		var rcol: Color = UiTheme.COL_GRAVITY if (rid == "heavy_pinball" or rid == "gravity_gather") else UiTheme.COL_THERMAL
 		vfx.spawn_ring(rpos, 152.0, rcol, 0.44)
 		vfx.spawn_impact_flash(rpos, 102.0, rcol, 0.20)
 		vfx.spawn_burst(rpos, 34, rcol, 400.0)
@@ -763,9 +990,8 @@ func _gui_input(event: InputEvent) -> void:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		var idx: int = get_tile_at_local_pos(mm.position)
 		if idx != _hover_tile:
-			_hover_tile = idx
+			set_hover_tile(idx)
 			tile_hovered.emit(idx)
-			_queue_all_redraws()
 	elif event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
@@ -773,6 +999,13 @@ func _gui_input(event: InputEvent) -> void:
 			if idx >= 0:
 				tile_clicked.emit(idx)
 				accept_event()
+
+
+func set_hover_tile(idx: int) -> void:
+	_hover_tile = idx
+	_hover_unit_key = _token_key_at_tile(idx)
+	_apply_hover_occlusion()
+	_queue_all_redraws()
 
 
 func _queue_all_redraws() -> void:
@@ -920,83 +1153,85 @@ func _draw_stage_overlay() -> void:
 
 	if oc_active:
 		var pulse_oc: float = 0.55 + 0.45 * sin(_anim_t * 4.5)
-		_stage_overlay.draw_rect(Rect2(2.0, 56.0, w - 4.0, h - 294.0), Color(1.35, 0.88, 0.24, 0.34 * pulse_oc), false, 2.5)
+		var corners: Array[Vector2] = _grid_corners()
+		_stage_overlay.draw_polyline(PackedVector2Array([corners[0], corners[1], corners[3], corners[2], corners[0]]), Color(1.35, 0.88, 0.24, 0.40 * pulse_oc), 2.5, true)
 
 	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
-	var floor_y: float = _deck_floor_y()
 
-	# Subtle diegetic brushed-brass deck seams & corner brackets (lets painted floor shine!)
+	# Perspective floor tiles: whisper-thin brass seams on the painted steel plates, danger / legal fills.
 	for i: int in range(GRID_SIZE):
-		var r: Rect2 = get_tile_rect(i)
+		var q: PackedVector2Array = get_tile_quad(i)
+		var outline: PackedVector2Array = PackedVector2Array([q[0], q[1], q[2], q[3], q[0]])
+		var c: Vector2 = get_tile_foot_local(i)
 		var is_danger: bool = _danger_dmg_map.has(i)
 		var is_legal: bool = (_is_targeting and _legal_tiles.has(i))
 		var is_hover: bool = (i == _hover_tile)
-
-		var pad_top: float = floor_y - 38.0
-		var pad_bot: float = floor_y + 4.0
-		var inset: float = 10.0
-		var trap: PackedVector2Array = PackedVector2Array([
-			Vector2(r.position.x + inset, pad_top),
-			Vector2(r.end.x - inset, pad_top),
-			Vector2(r.end.x, pad_bot),
-			Vector2(r.position.x, pad_bot),
-		])
+		var enemy_side: bool = (i % GRID_W) >= 3
 
 		if is_danger:
 			var dp: float = 0.68 + 0.32 * sin(_anim_t * 6.0)
-			_stage_overlay.draw_colored_polygon(trap, Color(0.75, 0.12, 0.14, 0.36 * dp))
-			_stage_overlay.draw_polyline(PackedVector2Array([trap[0], trap[1], trap[2], trap[3], trap[0]]), Color(1.45, 0.32, 0.28, 0.85 * dp), 2.2, true)
-			# Soft rising crimson telegraph beam curtain
-			_stage_overlay.draw_rect(Rect2(r.position.x + 14.0, floor_y - 230.0, r.size.x - 28.0, 192.0), Color(0.95, 0.20, 0.18, 0.06 * dp))
-			# Diagonal animated danger scanlines across pad floor only
-			for s_idx: int in range(4):
-				var sx: float = r.position.x + 16.0 + float(s_idx) * ((r.size.x - 42.0) / 3.5) + fmod(_anim_t * 18.0, 16.0) * 0.4
-				_stage_overlay.draw_line(Vector2(sx, pad_bot - 4.0), Vector2(sx + 10.0, pad_top + 6.0), Color(1.45, 0.42, 0.32, 0.42 * dp), 2.4)
+			_stage_overlay.draw_colored_polygon(q, Color(0.75, 0.12, 0.14, 0.34 * dp))
+			_stage_overlay.draw_polyline(outline, Color(1.45, 0.32, 0.28, 0.85 * dp), 2.0, true)
+			# Diagonal animated danger hatching clipped to the tile quad
+			for s_idx: int in range(5):
+				var t0: float = fmod(float(s_idx) / 5.0 + _anim_t * 0.08, 1.0)
+				var a: Vector2 = q[3].lerp(q[2], t0)
+				var b: Vector2 = q[0].lerp(q[1], clampf(t0 + 0.12, 0.0, 1.0))
+				_stage_overlay.draw_line(a, b, Color(1.45, 0.42, 0.32, 0.32 * dp), 1.6)
 			if font != null:
-				var dp_r: Rect2 = Rect2(r.position.x + r.size.x * 0.5 - 28.0, pad_bot - 14.0, 56.0, 14.0)
+				var dp_r: Rect2 = Rect2(c.x - 26.0, c.y - 7.0, 52.0, 14.0)
 				_stage_overlay.draw_rect(dp_r, Color(0.18, 0.04, 0.05, 0.88))
 				_stage_overlay.draw_rect(dp_r, Color(0.95, 0.30, 0.28, 0.88), false, 1.0)
 				_stage_overlay.draw_string(font, Vector2(dp_r.position.x, dp_r.position.y + 10.5), "危 %d" % int(_danger_dmg_map[i]), HORIZONTAL_ALIGNMENT_CENTER, dp_r.size.x, 9, Color("#FEE2E2"))
 		elif is_legal:
 			var lp: float = 0.72 + 0.28 * sin(_anim_t * 5.2)
 			var lcol: Color = Color(1.35, 0.96, 0.28, 0.96) if is_hover else Color(0.28, 1.38, 0.86, 0.86 * lp)
-			_stage_overlay.draw_colored_polygon(trap, Color(0.10, 0.42, 0.28, 0.40 if is_hover else 0.26))
-			_stage_overlay.draw_polyline(PackedVector2Array([trap[0], trap[1], trap[2], trap[3], trap[0]]), lcol, 2.8, true)
-			# Crisp breathing corner reticle brackets
-			var br: float = 18.0
-			var by0: float = r.position.y + 38.0
-			_stage_overlay.draw_line(Vector2(r.position.x + 6.0, by0), Vector2(r.position.x + 6.0 + br, by0), lcol, 3.0)
-			_stage_overlay.draw_line(Vector2(r.position.x + 6.0, by0), Vector2(r.position.x + 6.0, by0 + br), lcol, 3.0)
-			_stage_overlay.draw_line(Vector2(r.end.x - 6.0, by0), Vector2(r.end.x - 6.0 - br, by0), lcol, 3.0)
-			_stage_overlay.draw_line(Vector2(r.end.x - 6.0, by0), Vector2(r.end.x - 6.0, by0 + br), lcol, 3.0)
+			_stage_overlay.draw_colored_polygon(q, Color(0.10, 0.42, 0.28, 0.40 if is_hover else 0.24))
+			_stage_overlay.draw_polyline(outline, lcol, 2.6, true)
+			# Breathing corner reticle ticks on the near edge
+			var tick: float = 0.18
+			_stage_overlay.draw_line(q[3], q[3].lerp(q[2], tick), lcol, 3.0)
+			_stage_overlay.draw_line(q[3], q[3].lerp(q[0], tick * 2.0), lcol, 3.0)
+			_stage_overlay.draw_line(q[2], q[2].lerp(q[3], tick), lcol, 3.0)
+			_stage_overlay.draw_line(q[2], q[2].lerp(q[1], tick * 2.0), lcol, 3.0)
 		else:
-			# Delicate idle antique-brass deck seams only (no ugly boxy opaque plate!)
-			_stage_overlay.draw_colored_polygon(trap, Color(0.03, 0.04, 0.07, 0.22))
-			var seam_c: Color = Color(0.68, 0.54, 0.34, 0.30)
-			_stage_overlay.draw_line(trap[0], trap[1], Color(seam_c.r, seam_c.g, seam_c.b, 0.16), 1.0)
-			_stage_overlay.draw_line(trap[3], trap[2], seam_c, 1.3)
-			# Tiny corner brass floor ticks
-			_stage_overlay.draw_polyline(PackedVector2Array([trap[3] + Vector2(0, -10), trap[3], trap[3] + Vector2(14, 0)]), Color(0.82, 0.64, 0.38, 0.52), 1.8)
-			_stage_overlay.draw_polyline(PackedVector2Array([trap[2] + Vector2(0, -10), trap[2], trap[2] + Vector2(-14, 0)]), Color(0.82, 0.64, 0.38, 0.52), 1.8)
+			# Idle: delicate seams only, faint side tint so both 3x3 halves read at a glance
+			var side_tint: Color = Color(0.30, 0.55, 0.95, 0.05) if not enemy_side else Color(0.95, 0.35, 0.30, 0.05)
+			_stage_overlay.draw_colored_polygon(q, side_tint)
+			if is_hover:
+				_stage_overlay.draw_colored_polygon(q, Color(1.0, 0.86, 0.50, 0.10))
+			_stage_overlay.draw_polyline(outline, Color(0.86, 0.70, 0.44, 0.26 if not is_hover else 0.70), 1.0 if not is_hover else 1.8, true)
 
-		if font != null:
-			_stage_overlay.draw_string(font, Vector2(r.position.x + 8.0, pad_bot - 6.0), "%d" % i, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(0.80, 0.72, 0.58, 0.44))
+	# Brass centre seam between the two 3x3 halves
+	_stage_overlay.draw_line(grid_point(0.5, 0.0), grid_point(0.5, 1.0), Color(0.95, 0.76, 0.42, 0.42), 2.0, true)
+
+	# Row labels: 后排 / 中排 / 前排 at the left edge of each row
+	if font != null:
+		var vb: Array[float] = _row_bounds()
+		for ry: int in range(GRID_H):
+			var lp_pt: Vector2 = grid_point(0.0, (vb[ry] + vb[ry + 1]) * 0.5)
+			var lw: float = 34.0
+			var lx: float = lp_pt.x - lw - 6.0
+			if lx < 4.0:
+				lx = lp_pt.x + 4.0
+			var lr: Rect2 = Rect2(lx, lp_pt.y - 8.0, lw, 16.0)
+			_stage_overlay.draw_rect(lr, Color(0.04, 0.05, 0.08, 0.80))
+			_stage_overlay.draw_rect(lr, Color(0.82, 0.64, 0.38, 0.70), false, 1.0)
+			_stage_overlay.draw_string(font, Vector2(lr.position.x, lr.position.y + 12.0), ROW_LABELS[ry], HORIZONTAL_ALIGNMENT_CENTER, lw, 10, Color(0.98, 0.88, 0.68, 0.95))
 
 
 func _draw_front_terrain_fx() -> void:
 	if _front_fx_overlay == null:
 		return
 	var font: Font = theme.default_font if (theme != null and theme.default_font != null) else ThemeDB.fallback_font
-	var floor_y: float = _deck_floor_y()
 	if _state != null:
 		for i: int in range(GRID_SIZE):
 			var te: Dictionary = _state.tile_effects[i] if i < _state.tile_effects.size() else {}
 			if str(te.get("kind", "")) == "":
 				continue
-			var r: Rect2 = get_tile_rect(i)
-			_draw_ground_fx_on(_front_fx_overlay, r, floor_y, te, font)
+			_draw_ground_fx_on(_front_fx_overlay, i, te, font)
 
-	# Hovered enemy intent arc
+	# Hovered enemy intent arcs: from the enemy chest to every targeted floor tile
 	if _hovered_enemy_uid != -1 and _state != null:
 		var he: Dictionary = _state.get_enemy_by_uid(_hovered_enemy_uid)
 		if not he.is_empty():
@@ -1004,78 +1239,102 @@ func _draw_front_terrain_fx() -> void:
 			var acts: Array = edef.get("actions", []) as Array
 			if not acts.is_empty():
 				var act: Dictionary = acts[int(he.get("action_index", 0)) % acts.size()] as Dictionary
-				var from_r: Rect2 = get_tile_rect(int(he.get("tile", 0)))
-				var from_p: Vector2 = from_r.position + Vector2(from_r.size.x * 0.5, 42.0)
+				var from_p: Vector2 = get_tile_center_global(int(he.get("tile", 0))) - global_position
 				for tg: int in GridSystem.compute_enemy_intent_tiles(_state, he, act):
-					var tr: Rect2 = get_tile_rect(tg)
-					var to_p: Vector2 = Vector2(tr.position.x + tr.size.x * 0.5, floor_y - 20.0)
-					_front_fx_overlay.draw_line(from_p, to_p, Color(1.45, 0.28, 0.30, 0.78), 3.0, true)
-					_front_fx_overlay.draw_circle(to_p, 6.5, UiTheme.COL_GOLD)
+					var to_p: Vector2 = get_tile_foot_local(tg)
+					var mid: Vector2 = (from_p + to_p) * 0.5 - Vector2(0.0, 26.0)
+					_front_fx_overlay.draw_polyline(PackedVector2Array([from_p, mid, to_p]), Color(1.45, 0.28, 0.30, 0.70), 2.4, true)
+					_front_fx_overlay.draw_circle(to_p, 5.0, UiTheme.COL_GOLD)
 
-	# Push/Pull trajectory preview arrow
-	if _preview_push_tile >= 0 and _preview_push_delta != 0:
-		var src_r: Rect2 = get_tile_rect(_preview_push_tile)
-		var dst_idx: int = clampi(_preview_push_tile + _preview_push_delta, 0, GRID_SIZE - 1)
-		var dst_r: Rect2 = get_tile_rect(dst_idx)
-		var p_a: Vector2 = Vector2(src_r.position.x + src_r.size.x * 0.5, floor_y - 105.0)
-		var p_b: Vector2 = Vector2(dst_r.position.x + dst_r.size.x * 0.5, floor_y - 105.0)
-		if _preview_push_tile + _preview_push_delta >= GRID_SIZE:
-			p_b = Vector2(size.x - 18.0, p_a.y)
-		elif _preview_push_tile + _preview_push_delta < 0:
-			p_b = Vector2(18.0, p_a.y)
+	# Push / pull trajectory preview arrow (2D: away from / toward the player)
+	if _preview_push_tile >= 0 and _preview_push_delta != 0 and _state != null:
+		var src: int = _preview_push_tile
+		var dir: Vector2i = GridSystem.direction_away(_state, _state.player_tile, src) if _preview_push_delta > 0 else GridSystem.direction_toward(_state, src, _state.player_tile)
+		var dst: int = src
+		var hit_wall: bool = false
+		for _k: int in range(absi(_preview_push_delta)):
+			var n: int = GridSystem.step(_state, dst, dir)
+			if n < 0:
+				hit_wall = true
+				break
+			dst = n
+		var lift: Vector2 = Vector2(0.0, -34.0)
+		var p_a: Vector2 = get_tile_foot_local(src) + lift
+		var p_b: Vector2 = get_tile_foot_local(dst) + lift
+		if dst == src:
+			p_b = p_a + Vector2(float(dir.x), float(dir.y) * 0.5) * 46.0
 		_front_fx_overlay.draw_line(p_a, p_b, Color(0.52, 1.15, 1.65, 0.90), 5.0, true)
-		var dir: Vector2 = (p_b - p_a).normalized()
-		if dir.length() > 0.1:
-			var perp: Vector2 = Vector2(-dir.y, dir.x)
-			_front_fx_overlay.draw_colored_polygon(PackedVector2Array([p_b, p_b - dir * 16.0 + perp * 9.0, p_b - dir * 16.0 - perp * 9.0]), Color("#BAE6FD"))
+		var adir: Vector2 = (p_b - p_a).normalized()
+		if adir.length() > 0.1:
+			var perp: Vector2 = Vector2(-adir.y, adir.x)
+			_front_fx_overlay.draw_colored_polygon(PackedVector2Array([p_b, p_b - adir * 16.0 + perp * 9.0, p_b - adir * 16.0 - perp * 9.0]), Color("#BAE6FD"))
+			if hit_wall:
+				_front_fx_overlay.draw_line(p_b + perp * 14.0, p_b - perp * 14.0, Color(1.6, 0.6, 0.4, 0.9), 3.0)
 
 
-func _draw_ground_fx_on(canvas: Control, r: Rect2, floor_y: float, te: Dictionary, font: Font) -> void:
+func _draw_ground_fx_on(canvas: Control, tile_idx: int, te: Dictionary, font: Font) -> void:
 	var kind: String = str(te.get("kind", ""))
 	if kind == "":
 		return
+	var q: PackedVector2Array = get_tile_quad(tile_idx)
 	var col: Color = UiTheme.tile_badge_color(te)
-	var cx: float = r.position.x + r.size.x * 0.5
-	var base_y: float = floor_y - 4.0
+	var c: Vector2 = get_tile_foot_local(tile_idx)
+	var tw: float = maxf(30.0, q[2].x - q[3].x)
+	var th: float = maxf(12.0, q[3].y - q[0].y)
+	var rs: float = clampf(tw / 200.0, 0.55, 1.2)
+	var base_y: float = c.y + th * 0.18
+	# Soft tint so the marked tile reads on the painted floor
+	canvas.draw_colored_polygon(q, Color(col.r, col.g, col.b, 0.14))
 	if kind == "fire" or kind == "lava" or bool(te.get("molten_cage", false)):
 		# Warm molten floor bounce glow + layered HDR flame tongues
-		canvas.draw_set_transform(Vector2(cx, base_y - 6.0), 0.0, Vector2(1.0, 0.28))
-		canvas.draw_circle(Vector2.ZERO, r.size.x * 0.44, Color(1.6, 0.52, 0.14, 0.30))
+		canvas.draw_set_transform(c, 0.0, Vector2(1.0, th / tw * 1.2))
+		canvas.draw_circle(Vector2.ZERO, tw * 0.42, Color(1.6, 0.52, 0.14, 0.30))
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		for f_i: int in range(7):
-			var fx: float = r.position.x + 18.0 + float(f_i) * ((r.size.x - 36.0) / 6.0)
-			var fh: float = (44.0 if kind == "lava" else 30.0) + sin(_anim_t * 9.0 + float(f_i) * 1.4) * 9.0
+			var fx: float = c.x - tw * 0.36 + float(f_i) * (tw * 0.72 / 6.0)
+			var fh: float = ((44.0 if kind == "lava" else 30.0) + sin(_anim_t * 9.0 + float(f_i) * 1.4) * 9.0) * rs
+			var fwid: float = 11.0 * rs
 			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - 12.0, base_y), Vector2(fx + sin(_anim_t * 7.0 + float(f_i)) * 4.0, base_y - fh), Vector2(fx + 12.0, base_y),
+				Vector2(fx - fwid, base_y), Vector2(fx + sin(_anim_t * 7.0 + float(f_i)) * 4.0 * rs, base_y - fh), Vector2(fx + fwid, base_y),
 			]), Color(1.55, 0.36, 0.10, 0.72))
 			canvas.draw_colored_polygon(PackedVector2Array([
-				Vector2(fx - 6.0, base_y), Vector2(fx, base_y - fh * 0.58), Vector2(fx + 6.0, base_y),
+				Vector2(fx - fwid * 0.5, base_y), Vector2(fx, base_y - fh * 0.58), Vector2(fx + fwid * 0.5, base_y),
 			]), Color(1.95, 1.32, 0.42, 0.86))
 	if kind == "gravity_well" or kind == "singularity_well" or bool(te.get("molten_cage", false)):
-		canvas.draw_set_transform(Vector2(cx, base_y - 6.0), 0.0, Vector2(1.0, 0.28))
-		var rad: float = 54.0 + sin(_anim_t * 4.8) * 5.0
+		canvas.draw_set_transform(c, 0.0, Vector2(1.0, th / tw * 1.25))
+		var rad: float = tw * 0.30 + sin(_anim_t * 4.8) * 4.0 * rs
 		canvas.draw_circle(Vector2.ZERO, rad * 0.58, Color(0.06, 0.02, 0.12, 0.82))
 		canvas.draw_arc(Vector2.ZERO, rad, 0.0, TAU, 32, Color(1.12, 0.60, 1.85, 0.88), 4.0, true)
 		canvas.draw_arc(Vector2.ZERO, rad * 0.68, _anim_t * 2.5, _anim_t * 2.5 + PI * 1.4, 24, Color(1.75, 1.25, 2.0, 0.94), 3.0, true)
 		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if kind == "oxygen":
 		for b_i: int in range(6):
-			var by: float = base_y - fmod(_anim_t * 42.0 + float(b_i) * 14.0, 58.0)
-			canvas.draw_circle(Vector2(r.position.x + 22.0 + float(b_i) * ((r.size.x - 44.0) / 5.0), by), 5.5, Color(0.45, 1.25, 1.65, 0.64))
+			var by: float = base_y - fmod(_anim_t * 42.0 + float(b_i) * 14.0, 58.0 * rs)
+			canvas.draw_circle(Vector2(c.x - tw * 0.36 + float(b_i) * (tw * 0.72 / 5.0), by), 5.0 * rs, Color(0.45, 1.25, 1.65, 0.64))
 	if kind == "accel_rail":
-		var shift_x: float = fmod(_anim_t * 72.0, 28.0)
-		canvas.draw_line(Vector2(r.position.x + 10.0, base_y - 12.0), Vector2(r.end.x - 10.0, base_y - 12.0), Color(0.48, 1.22, 1.65, 0.55), 2.5)
-		canvas.draw_line(Vector2(r.position.x + 10.0, base_y + 2.0), Vector2(r.end.x - 10.0, base_y + 2.0), Color(0.48, 1.22, 1.65, 0.55), 2.5)
+		var la: Vector2 = q[3].lerp(q[0], 0.30)
+		var lb: Vector2 = q[2].lerp(q[1], 0.30)
+		var ua: Vector2 = q[3].lerp(q[0], 0.70)
+		var ub: Vector2 = q[2].lerp(q[1], 0.70)
+		canvas.draw_line(la.lerp(lb, 0.06), la.lerp(lb, 0.94), Color(0.48, 1.22, 1.65, 0.55), 2.5)
+		canvas.draw_line(ua.lerp(ub, 0.06), ua.lerp(ub, 0.94), Color(0.48, 1.22, 1.65, 0.55), 2.5)
+		var shift_t: float = fmod(_anim_t * 0.6, 0.25)
 		for a_i: int in range(4):
-			var ax: float = r.position.x + 12.0 + float(a_i) * 28.0 + shift_x * 0.36
+			var at: float = 0.12 + float(a_i) * 0.22 + shift_t
+			if at > 0.92:
+				continue
+			var mid_l: Vector2 = q[3].lerp(q[0], 0.5)
+			var mid_r: Vector2 = q[2].lerp(q[1], 0.5)
+			var ap: Vector2 = mid_l.lerp(mid_r, at)
 			canvas.draw_polyline(PackedVector2Array([
-				Vector2(ax, base_y - 11.0), Vector2(ax + 12.0, base_y - 5.0), Vector2(ax, base_y + 1.0),
-			]), Color(0.82, 1.48, 1.85, 0.90), 2.8, true)
+				ap + Vector2(-6.0, -th * 0.18), ap + Vector2(6.0, 0.0), ap + Vector2(-6.0, th * 0.18),
+			]), Color(0.82, 1.48, 1.85, 0.90), 2.6, true)
 
-	# Compact terrain pill tucked cleanly in bottom-left/center gap below floor line (zero overlap with HP bar!)
+	# Compact terrain pill tucked on the near edge of the tile
 	if font != null:
 		var lbl: String = UiTheme.tile_badge_text(te)
-		var pill_r: Rect2 = Rect2(cx - 46.0, floor_y + 42.0, 92.0, 14.0)
+		var pill_w: float = minf(86.0, tw * 0.8)
+		var pill_r: Rect2 = Rect2(c.x - pill_w * 0.5, q[3].y - 15.0, pill_w, 13.0)
 		canvas.draw_rect(pill_r, Color(0.04, 0.05, 0.09, 0.88))
 		canvas.draw_rect(pill_r, col, false, 1.1)
-		canvas.draw_string(font, Vector2(pill_r.position.x + 2.0, pill_r.position.y + 10.5), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 4.0, 8, col.lerp(Color.WHITE, 0.25))
+		canvas.draw_string(font, Vector2(pill_r.position.x + 2.0, pill_r.position.y + 10.0), lbl, HORIZONTAL_ALIGNMENT_CENTER, pill_r.size.x - 4.0, 8, col.lerp(Color.WHITE, 0.25))

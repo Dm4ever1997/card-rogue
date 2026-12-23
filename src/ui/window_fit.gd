@@ -33,4 +33,4 @@ static func fit_main_window(win: Window) -> void:
 		return
 	win.size = new_size
 	if usable.size.x > 0 and usable.size.y > 0:
-		win.position = usable.position + (usable.size - new_size) / 2
+		win.position = usable.position + Vector2i((Vector2(usable.size - new_size) * 0.5).floor())

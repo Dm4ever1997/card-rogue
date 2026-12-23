@@ -39,6 +39,26 @@ static var _frame_layout_loaded: bool = false
 static var _frame_cavities: Dictionary[String, Rect2] = {}
 static var _unit_layout_loaded: bool = false
 static var _unit_layout: Dictionary = {}
+static var _avatar_cache: Dictionary[String, Texture2D] = {}
+
+
+## Square portrait crop (head / upper body) of a unit cut-out, used by the top unit info bar.
+static func get_unit_avatar(kind: String, def_id: String) -> Texture2D:
+	var key: String = "%s:%s" % [kind, def_id]
+	if _avatar_cache.has(key):
+		return _avatar_cache[key]
+	var base: Texture2D = get_unit_texture(kind, def_id)
+	if base == null:
+		return null
+	var sz: Vector2 = base.get_size()
+	if sz.x <= 0.0 or sz.y <= 0.0:
+		return base
+	var side: float = minf(sz.x, sz.y) * (0.46 if sz.y >= sz.x else 0.64)
+	var at: AtlasTexture = AtlasTexture.new()
+	at.atlas = base
+	at.region = Rect2((sz.x - side) * 0.5, sz.y * 0.02, side, side)
+	_avatar_cache[key] = at
+	return at
 
 
 static func _load_tex(res_path: String) -> Texture2D:
@@ -96,12 +116,12 @@ static func get_backdrop_for_encounter(gd: GameData, encounter_id: String) -> Te
 	var zone: int = int(roundf(float(edef.get("zone", 1))))
 	var pool: String = str(edef.get("weather_pool", ""))
 	if zone == 1:
-		return _load_tex("res://assets/art/backgrounds/bg_zone1_dock.png")
+		return _load_tex("res://assets/art/backgrounds/bg_zone1_dock_2d.png")
 	if zone == 2 and pool == "zone_2_thermal":
-		return _load_tex("res://assets/art/backgrounds/bg_zone2_smelter.png")
+		return _load_tex("res://assets/art/backgrounds/bg_zone2_smelter_2d.png")
 	if zone == 2:
-		return _load_tex("res://assets/art/backgrounds/bg_zone2_gale_shaft.png")
-	return _load_tex("res://assets/art/backgrounds/bg_zone3_arbiter.png")
+		return _load_tex("res://assets/art/backgrounds/bg_zone2_gale_shaft_2d.png")
+	return _load_tex("res://assets/art/backgrounds/bg_zone3_arbiter_2d.png")
 
 
 static func get_unit_texture(kind: String, def_id: String) -> Texture2D:
@@ -184,6 +204,7 @@ static func get_frame_type_for_card(cdef: Dictionary) -> String:
 
 static func clear_cache() -> void:
 	_tex_cache.clear()
+	_avatar_cache.clear()
 	_frame_cavities.clear()
 	_frame_layout_loaded = false
 	_unit_layout.clear()

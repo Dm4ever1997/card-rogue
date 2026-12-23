@@ -392,6 +392,8 @@ func _extract_stat_strip(cdef: Dictionary) -> String:
 			parts.append("推%d" % int(roundf(float(od.get("value", 1)))))
 		elif op_n == "pull":
 			parts.append("拉%d" % int(roundf(float(od.get("value", 1)))))
+		elif op_n == "pull_to_center":
+			parts.append("聚%d" % int(roundf(float(od.get("steps", 1)))))
 		elif op_n == "move_self":
 			var d: int = int(roundf(float(od.get("delta", 0))))
 			parts.append("%s%d" % ["退" if d < 0 else "进", absi(d)])
@@ -453,6 +455,8 @@ func _infer_target_kind(cdef: Dictionary) -> String:
 		if op_n == "spawn_obstacle":
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
+			return "tile"
+		if op_n == "pull_to_center" and str(od.get("center", "target_tile")) == "target_tile":
 			return "tile"
 		if str(od.get("target", "")) == "enemy":
 			return "enemy"

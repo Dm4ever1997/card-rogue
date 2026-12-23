@@ -89,8 +89,10 @@ func _run_all() -> void:
 
 	bs.start_new_battle("furnace", "z1_riot_pair", 42, false)
 	await process_frame
-	assert_eq(bs._stage.GRID_SIZE, 6, "BattleStage has 6 pads")
+	assert_eq(bs._stage.GRID_SIZE, 18, "BattleStage has 18 tiles (2D 6x3)")
+	assert_eq(bs.engine.state.grid_size, 18, "battle state grid is 18 tiles")
 	assert_true(bs._stage.get_unit_token_count() >= 3, "UnitTokens spawned for player + enemies + barrel")
+	_check_2d_stage(bs)
 	assert_eq(bs._weather_slots.size(), 4, "4 Weather slots rendered")
 	assert_eq(bs._hand.get_card_views().size(), 5, "5 opening hand CardViews rendered in FannedHand")
 	assert_true(bs.sfx.get_stream_names().size() >= 32, "SfxSynth generated 32+ stereo PCM streams")
@@ -166,3 +168,80 @@ func _run_all() -> void:
 	await process_frame
 	ArtRegistry.clear_cache()
 	UnitToken.clear_shared_mesh()
+
+
+func _check_2d_stage(bs: BattleScreen) -> void:
+	var stage: BattleStage = bs._stage
+	var st: BattleState = bs.engine.state
+	assert_eq(stage.get_layout_mode(), "C", "default stage layout profile is C")
+	assert_eq(stage.get_backdrop_key(), "bg_zone1_dock_2d", "zone 1 uses the 40-degree 2D backdrop")
+	assert_eq(stage.get_row_label_texts(), ["后排", "中排", "前排"] as Array[String], "row labels back/mid/front")
+
+	# 18 perspective tiles inside the stage, above the bottom console and below the top info bar
+	var all_inside: bool = true
+	for i: int in range(stage.GRID_SIZE):
+		var q: PackedVector2Array = stage.get_tile_quad(i)
+		for pt: Vector2 in q:
+			if pt.x < 0.0 or pt.x > stage.size.x or pt.y < 166.0 or pt.y > stage.size.y - 236.0 + 1.0:
+				all_inside = false
+	assert_true(all_inside, "all 18 tile quads sit on the floor inside the HUD safe band")
+	assert_true(stage.get_tile_quad(0)[0].y < stage.get_tile_quad(12)[0].y, "back row (y=0) drawn above front row (y=2)")
+	assert_true(stage.get_tile_rect(12).size.x > stage.get_tile_rect(0).size.x, "front row tiles are wider (perspective)")
+
+	# Feet anchored on the tile centre (2-wide boss would use the midpoint)
+	var p_tok: UnitToken = stage.get_token_for_tile(st.player_tile)
+	assert_true(p_tok != null, "player token resolvable from its tile")
+	if p_tok != null:
+		var foot_y: float = p_tok.position.y + p_tok.size.y - UnitToken.FOOT_PAD
+		var foot_x: float = p_tok.position.x + p_tok.size.x * 0.5
+		var anchor: Vector2 = stage.get_tile_foot_local(st.player_tile)
+		assert_true(absf(foot_y - anchor.y) < 1.0 and absf(foot_x - anchor.x) < 1.0, "player feet land on the tile centre")
+		assert_true(p_tok.hud_hidden, "overhead HP / intent HUD hidden on stage tokens")
+		# Clicking the character art (above its tile) wins over floor tiles behind it
+		var hr: Rect2 = p_tok.get_hit_rect_local()
+		var art_pt: Vector2 = Vector2(hr.get_center().x, hr.position.y + hr.size.y * 0.3)
+		assert_eq(stage.get_tile_at_local_pos(art_pt), st.player_tile, "sprite hit test resolves to the unit tile")
+	assert_eq(stage.get_tile_at_local_pos(stage.get_tile_foot_local(0)), 0, "empty floor tile hit test resolves the quad")
+
+	# Hover occlusion: hovering the mid-row enemy fades the front-row enemy in the same column
+	var back_tok: UnitToken = stage.get_token_for_tile(9)
+	var front_tok: UnitToken = stage.get_token_for_tile(15)
+	assert_true(back_tok != null and front_tok != null, "enemies stand on tiles 9 and 15")
+	if back_tok != null and front_tok != null:
+		stage.set_hover_tile(9)
+		assert_true(front_tok.get_occlusion_alpha() < 0.5, "front-row occluder fades to ~32% while the unit behind is hovered")
+		assert_eq(back_tok.get_occlusion_alpha(), 1.0, "hovered unit stays opaque")
+		assert_eq(back_tok.z_index, 8, "hovered unit is lifted to the top")
+		stage.set_hover_tile(-1)
+		assert_eq(front_tok.get_occlusion_alpha(), 1.0, "occluder restored when hover leaves")
+		assert_true(front_tok.z_index > back_tok.z_index, "front row draws over the mid row by default")
+
+	# Unit detail tooltip: position, range, friendly fire; flips left for right-side units
+	var tip: Dictionary = stage.get_tooltip_at_tile(9)
+	var body: String = str(tip.get("body", ""))
+	assert_true(body.contains("站位 (3, 1)"), "enemy tooltip shows its (x, y) position")
+	assert_true(body.contains("攻击范围"), "enemy tooltip shows attack range")
+	assert_true(body.contains("误伤友军"), "enemy tooltip shows friendly-fire flag")
+	assert_true(body.contains("弱点") and body.contains("抗性"), "enemy tooltip shows weak / resist")
+	var p_tip: String = str(stage.get_tooltip_at_tile(st.player_tile).get("body", ""))
+	assert_true(p_tip.contains("站位 (1, 1)"), "player tooltip shows its position")
+	bs._on_stage_tile_hovered(9)
+	assert_true(bs._tooltip_panel.visible, "hover tooltip visible over an enemy")
+	assert_eq(bool(bs._tooltip_panel.get_meta("flipped_left", false)), true, "tooltip flips left for a right-side unit")
+	bs._on_stage_tile_hovered(st.player_tile)
+	assert_eq(bool(bs._tooltip_panel.get_meta("flipped_left", true)), false, "tooltip opens right for the left-side player")
+	bs._on_stage_tile_hovered(-1)
+
+	# Top unit info bar: avatar + name for the player and every enemy
+	assert_true(bs._ui_player_avatar.texture != null, "player info panel has an avatar")
+	assert_true(bs._ui_player_name.text.begins_with("417"), "player info panel shows the unit name")
+	assert_true(bs._ui_player_stats_lbl.text.contains("站位(1,1)"), "player info panel shows position")
+	var alive: Array[Dictionary] = st.get_alive_enemies()
+	assert_eq(bs._ui_enemy_row_refs.size(), alive.size(), "one enemy info row per alive enemy")
+	for ri: int in range(mini(alive.size(), bs._ui_enemy_row_refs.size())):
+		var ref: Dictionary = bs._ui_enemy_row_refs[ri]
+		assert_true((ref["avatar"] as TextureRect).texture != null, "enemy row %d has an avatar" % ri)
+		assert_eq((ref["name"] as Label).text, str(alive[ri].get("name", "")), "enemy row %d shows the enemy name" % ri)
+		assert_true((ref["intent"] as Label).text != "", "enemy row %d shows the current intent" % ri)
+	assert_true(bs._ui_player_panel.get_global_rect().end.y <= 166.5, "unit info bar stays within y 58..166")
+	assert_eq(stage._summon_holder.position.y, 170.0, "summon holder moved below the info bar")

@@ -1,44 +1,230 @@
 class_name GridSystem
 extends RefCounted
+## 2D 6×3 battlefield helpers. Tile index = y * grid_width + x.
+## x = 0..2 is the player side, x = 3..5 the enemy side; y = 0 back row, y = 2 front row.
+## Multi-tile enemies (size_tiles > 1) occupy adjacent tiles in the SAME row: origin .. origin + size - 1.
 
+const DIR_NONE: Vector2i = Vector2i(0, 0)
+const DIR_LEFT: Vector2i = Vector2i(-1, 0)
+const DIR_RIGHT: Vector2i = Vector2i(1, 0)
+const DIR_UP: Vector2i = Vector2i(0, -1)
+const DIR_DOWN: Vector2i = Vector2i(0, 1)
+const DIRS4: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
+
+## Card range bands in Manhattan distance (2D): close reaches the whole front enemy column from the
+## centre tile, mid reaches every enemy tile from the centre tile.
+const RANGE_CLOSE_MAX: int = 3
+const RANGE_MID_MAX: int = 5
+
+const INTENT_PATTERNS: Array[String] = [
+	"self", "front_1", "front_2", "front_3", "line_left", "global_player", "player_and_adj",
+	"locked_tiles", "tiles_0_1_2", "tiles_0_1_2_3", "all", "row", "player_row", "player_col",
+]
+
+
+# ---------------------------------------------------------------------------
+# Coordinates
+# ---------------------------------------------------------------------------
+
+static func grid_w(state: BattleState) -> int:
+	return maxi(1, state.grid_width)
+
+
+static func grid_h(state: BattleState) -> int:
+	return maxi(1, state.grid_height)
+
+
+static func is_valid_tile(state: BattleState, t: int) -> bool:
+	return t >= 0 and t < state.grid_size
+
+
+static func tile_of(state: BattleState, x: int, y: int) -> int:
+	if x < 0 or y < 0 or x >= grid_w(state) or y >= grid_h(state):
+		return -1
+	return y * grid_w(state) + x
+
+
+static func xy_of(state: BattleState, t: int) -> Vector2i:
+	var w: int = grid_w(state)
+	var x: int = posmod(t, w)
+	return Vector2i(x, int(float(t - x) / float(w)))
+
+
+static func step(state: BattleState, t: int, dir: Vector2i) -> int:
+	if not is_valid_tile(state, t):
+		return -1
+	var p: Vector2i = xy_of(state, t) + dir
+	return tile_of(state, p.x, p.y)
+
+
+static func manhattan(state: BattleState, a: int, b: int) -> int:
+	var pa: Vector2i = xy_of(state, a)
+	var pb: Vector2i = xy_of(state, b)
+	return absi(pa.x - pb.x) + absi(pa.y - pb.y)
+
+
+static func are_adjacent(state: BattleState, a: int, b: int) -> bool:
+	return manhattan(state, a, b) == 1
+
+
+static func neighbors4(state: BattleState, t: int) -> Array[int]:
+	var out: Array[int] = []
+	for d: Vector2i in DIRS4:
+		var n: int = step(state, t, d)
+		if n >= 0:
+			out.append(n)
+	return out
+
+
+static func tiles_in_radius(state: BattleState, center: int, radius: int) -> Array[int]:
+	var out: Array[int] = []
+	if not is_valid_tile(state, center):
+		return out
+	for t: int in range(state.grid_size):
+		if manhattan(state, center, t) <= radius:
+			out.append(t)
+	return out
+
+
+static func footprint_at(state: BattleState, origin: int, size_tiles: int) -> Array[int]:
+	var out: Array[int] = []
+	if not is_valid_tile(state, origin):
+		return out
+	var p: Vector2i = xy_of(state, origin)
+	for i: int in range(maxi(1, size_tiles)):
+		var t: int = tile_of(state, p.x + i, p.y)
+		if t >= 0:
+			out.append(t)
+	return out
+
+
+static func enemy_footprint(state: BattleState, enemy: Dictionary) -> Array[int]:
+	return footprint_at(state, int(enemy.get("tile", -1)), int(enemy.get("size_tiles", 1)))
+
+
+static func enemy_distance_to_tile(state: BattleState, enemy: Dictionary, t: int) -> int:
+	var best: int = 999
+	for ft: int in enemy_footprint(state, enemy):
+		best = mini(best, manhattan(state, ft, t))
+	return best
+
+
+static func enemy_closest_tile(state: BattleState, enemy: Dictionary, t: int) -> int:
+	var best: int = 999
+	var best_t: int = int(enemy.get("tile", -1))
+	for ft: int in enemy_footprint(state, enemy):
+		var d: int = manhattan(state, ft, t)
+		if d < best:
+			best = d
+			best_t = ft
+	return best_t
+
+
+static func enemy_pair_distance(state: BattleState, a: Dictionary, b: Dictionary) -> int:
+	var best: int = 999
+	for ft: int in enemy_footprint(state, b):
+		best = mini(best, enemy_distance_to_tile(state, a, ft))
+	return best
+
+
+static func can_place_footprint(state: BattleState, origin: int, size_tiles: int, self_kind: String = "", self_uid: int = -1) -> bool:
+	if not is_valid_tile(state, origin):
+		return false
+	var p: Vector2i = xy_of(state, origin)
+	if p.x + maxi(1, size_tiles) > grid_w(state):
+		return false
+	for t: int in footprint_at(state, origin, size_tiles):
+		var occ: Dictionary = state.get_entity_at_tile(t)
+		if occ.is_empty():
+			continue
+		if str(occ.get("kind", "")) == self_kind and int(occ.get("uid", -2)) == self_uid:
+			continue
+		return false
+	return true
+
+
+## Tiles a footprint would newly enter when stepping one tile in `dir` (-1 marks a wall).
+static func footprint_leading_tiles(state: BattleState, origin: int, size_tiles: int, dir: Vector2i) -> Array[int]:
+	var fp: Array[int] = footprint_at(state, origin, size_tiles)
+	var out: Array[int] = []
+	for t: int in fp:
+		var n: int = step(state, t, dir)
+		if n < 0:
+			out.append(-1)
+		elif not fp.has(n):
+			out.append(n)
+	return out
+
+
+# ---------------------------------------------------------------------------
+# Directions
+# ---------------------------------------------------------------------------
+
+## Unit step along the dominant axis from `from_tile` toward `to_tile` (ties prefer horizontal).
+static func direction_to(state: BattleState, from_tile: int, to_tile: int) -> Vector2i:
+	var d: Vector2i = xy_of(state, to_tile) - xy_of(state, from_tile)
+	if d == DIR_NONE:
+		return DIR_NONE
+	if absi(d.x) >= absi(d.y):
+		return Vector2i(signi(d.x), 0)
+	return Vector2i(0, signi(d.y))
+
+
+## Direction that moves a unit standing on `unit_tile` away from `from_tile`.
+static func direction_away(state: BattleState, from_tile: int, unit_tile: int) -> Vector2i:
+	var d: Vector2i = direction_to(state, from_tile, unit_tile)
+	return DIR_RIGHT if d == DIR_NONE else d
+
+
+## Direction that moves a unit standing on `unit_tile` toward `target_tile`.
+static func direction_toward(state: BattleState, unit_tile: int, target_tile: int) -> Vector2i:
+	return direction_to(state, unit_tile, target_tile)
+
+
+static func direction_from_name(dir_name: String) -> Vector2i:
+	match dir_name:
+		"left":
+			return DIR_LEFT
+		"right":
+			return DIR_RIGHT
+		"up":
+			return DIR_UP
+		"down":
+			return DIR_DOWN
+	return DIR_NONE
+
+
+# ---------------------------------------------------------------------------
+# Range & anchors
+# ---------------------------------------------------------------------------
 
 static func is_in_range(state: BattleState, range_band: String, target_tile: int, target_size: int) -> bool:
 	if range_band == "global" or range_band == "":
 		return true
 	var min_dist: int = 999
-	for offset: int in range(target_size):
-		var d: int = absi(state.player_tile - (target_tile + offset))
-		if d < min_dist:
-			min_dist = d
+	for t: int in footprint_at(state, target_tile, target_size):
+		min_dist = mini(min_dist, manhattan(state, state.player_tile, t))
 	if range_band == "close":
-		return min_dist >= 1 and min_dist <= 2
+		return min_dist >= 1 and min_dist <= RANGE_CLOSE_MAX
 	if range_band == "mid":
-		return min_dist >= 1 and min_dist <= 4
+		return min_dist >= 1 and min_dist <= RANGE_MID_MAX
 	return true
 
 
 static func is_enemy_rooted(state: BattleState, enemy: Dictionary) -> bool:
-	var etile: int = int(enemy.get("tile", -1))
-	var sz: int = int(enemy.get("size_tiles", 1))
-	for offset: int in range(sz):
-		var idx: int = etile + offset
-		if idx >= 0 and idx < state.grid_size:
-			var te: Dictionary = state.tile_effects[idx]
-			if bool(te.get("anchor", false)):
-				return true
+	for idx: int in enemy_footprint(state, enemy):
+		var te: Dictionary = state.tile_effects[idx]
+		if bool(te.get("anchor", false)):
+			return true
 	return false
 
 
 static func is_enemy_in_well(state: BattleState, enemy: Dictionary) -> bool:
-	var etile: int = int(enemy.get("tile", -1))
-	var sz: int = int(enemy.get("size_tiles", 1))
-	for offset: int in range(sz):
-		var idx: int = etile + offset
-		if idx >= 0 and idx < state.grid_size:
-			var te: Dictionary = state.tile_effects[idx]
-			var kind: String = str(te.get("kind", ""))
-			if kind == "gravity_well" or kind == "singularity_well":
-				return true
+	for idx: int in enemy_footprint(state, enemy):
+		var te: Dictionary = state.tile_effects[idx]
+		var kind: String = str(te.get("kind", ""))
+		if kind == "gravity_well" or kind == "singularity_well":
+			return true
 	return false
 
 
@@ -161,6 +347,9 @@ static func _make_tile_entry(state: BattleState, tile_id: String, turns: int, ti
 	}
 
 
+
+
+## Legacy horizontal wrapper: positive delta = right, negative = left.
 static func displace_unit(
 	state: BattleState,
 	kind: String,
@@ -173,13 +362,31 @@ static func displace_unit(
 ) -> int:
 	if delta == 0:
 		return 0
+	var dir: Vector2i = DIR_RIGHT if delta > 0 else DIR_LEFT
+	return displace_unit_dir(state, kind, uid, dir, absi(delta), engine, chain_depth, source_card, is_pull_action)
+
+
+## Moves a unit up to `steps` tiles in a 4-way direction, resolving walls, collisions, chain pushes
+## and ground effects (fire/lava, gravity wells, accel rails) tile by tile along the travel direction.
+static func displace_unit_dir(
+	state: BattleState,
+	kind: String,
+	uid: int,
+	dir: Vector2i,
+	steps: int,
+	engine: Variant,
+	chain_depth: int = 0,
+	source_card: CardInstance = null,
+	is_pull_action: bool = false
+) -> int:
+	if steps <= 0 or dir == DIR_NONE:
+		return 0
 	var max_steps: int = int(roundf(float(state.gd.tile_config.get("max_chain_steps", 12)))) if state.gd != null else 12
 	if chain_depth >= max_steps:
 		state.logs.append("DISPLACE_CHAIN_CAP")
 		return 0
 
-	var dir: int = 1 if delta > 0 else -1
-	var steps_left: int = absi(delta)
+	var steps_left: int = steps
 	var moved_total: int = 0
 
 	if kind == "player":
@@ -190,8 +397,8 @@ static func displace_unit(
 		var p_start: int = state.player_tile
 		var steps_done: int = 0
 		while steps_left > 0 and chain_depth + steps_done < max_steps:
-			var next_tile: int = state.player_tile + dir
-			if next_tile < 0 or next_tile >= state.grid_size:
+			var next_tile: int = step(state, state.player_tile, dir)
+			if next_tile < 0:
 				if engine != null:
 					engine.call("apply_collision_damage", "player", 0, 100, source_card)
 				break
@@ -202,7 +409,7 @@ static func displace_unit(
 				if engine != null:
 					engine.call("apply_collision_damage", "player", 0, 100, source_card)
 					engine.call("apply_collision_damage", occ_kind, occ_uid, 100, source_card)
-				displace_unit(state, occ_kind, occ_uid, dir * steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
+				displace_unit_dir(state, occ_kind, occ_uid, dir, steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
 				break
 			state.player_tile = next_tile
 			moved_total += 1
@@ -238,12 +445,22 @@ static func displace_unit(
 			if not bool(enemy.get("alive", false)):
 				break
 			var cur_tile: int = int(enemy.get("tile", 0))
-			var check_tile: int = cur_tile + sz if dir > 0 else cur_tile - 1
-			if check_tile < 0 or check_tile >= state.grid_size:
+			var leading: Array[int] = footprint_leading_tiles(state, cur_tile, sz, dir)
+			if leading.has(-1) or leading.is_empty():
 				if engine != null:
 					engine.call("apply_collision_damage", "enemy", uid, 100, source_card)
 				break
-			var occ: Dictionary = state.get_entity_at_tile(check_tile)
+			var occ: Dictionary = {}
+			var check_tile: int = -1
+			for lt: int in leading:
+				var o: Dictionary = state.get_entity_at_tile(lt)
+				if o.is_empty():
+					continue
+				if str(o.get("kind", "")) == "enemy" and int(o.get("uid", -1)) == uid:
+					continue
+				occ = o
+				check_tile = lt
+				break
 			if not occ.is_empty():
 				var occ_kind: String = str(occ.get("kind", ""))
 				var occ_uid: int = int(occ.get("uid", -1))
@@ -268,52 +485,67 @@ static func displace_unit(
 							state.stats_reactions += 1
 							state.logs.append("REACTION ember_trail_spread %d->%d" % [uid, occ_uid])
 							state.push_visual_event({ "type": "reaction", "id": "ember_trail", "tile": check_tile })
-				displace_unit(state, occ_kind, occ_uid, dir * steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
+				displace_unit_dir(state, occ_kind, occ_uid, dir, steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
 				break
 
-			# Advance tile
-			var prev_tile: int = cur_tile
-			var next_origin: int = cur_tile + dir
+			# Advance the whole footprint one tile
+			var prev_fp: Array[int] = footprint_at(state, cur_tile, sz)
+			var next_origin: int = step(state, cur_tile, dir)
 			enemy["tile"] = next_origin
 			enemy["displaced_this_turn"] = true
 			moved_total += 1
 			steps_left -= 1
 			steps_done += 1
+			var new_fp: Array[int] = footprint_at(state, next_origin, sz)
 
 			# Singularity core passive: collapse stack per tile pulled
 			if is_pull_action and state.starter_core_id == "singularity":
 				_add_collapse_stack(enemy, 1)
 
-			# Ember trail: moving burning enemy leaves fire behind
+			# Ember trail: moving burning enemy leaves fire on the vacated tile(s)
 			var statuses: Dictionary = enemy.get("statuses", {}) as Dictionary
 			if statuses.has("burn"):
 				var burn_st: Dictionary = statuses["burn"] as Dictionary
 				if int(burn_st.get("turns", 0)) > 0:
-					var trail_tile: int = prev_tile if dir > 0 else prev_tile + sz - 1
-					if state.get_entity_at_tile(trail_tile).is_empty() or trail_tile == prev_tile:
+					var trailed: bool = false
+					for trail_tile: int in prev_fp:
+						if new_fp.has(trail_tile):
+							continue
+						if state.get_entity_at_tile(trail_tile).is_empty():
+							trailed = true
+							place_tile(state, trail_tile, "fire", 2, engine, false)
+					if trailed:
 						state.stats_reactions += 1
-						place_tile(state, trail_tile, "fire", 2, engine, false)
 
-			# Enter tile reactions on the newly stepped tile(s)
-			var stepped_tile: int = next_origin + sz - 1 if dir > 0 else next_origin
-			var te: Dictionary = state.tile_effects[stepped_tile]
-			var tk: String = str(te.get("kind", ""))
-			if tk == "fire" or tk == "lava" or bool(te.get("molten_cage", false)):
-				var b_dmg: int = int(te.get("dot_dmg", 400))
-				if bool(te.get("molten_cage", false)):
-					b_dmg = maxi(b_dmg, int(te.get("fire_dot_dmg", 400))) + int(te.get("cage_bonus_dmg", 0))
+			# Enter-tile reactions on the newly stepped tile(s)
+			var fire_te: Dictionary = {}
+			var rail_tier: int = 0
+			var well_kind: String = ""
+			var stepped_tile: int = leading[0]
+			for nt: int in leading:
+				var nte: Dictionary = state.tile_effects[nt]
+				var ntk: String = str(nte.get("kind", ""))
+				if fire_te.is_empty() and (ntk == "fire" or ntk == "lava" or bool(nte.get("molten_cage", false))):
+					fire_te = nte
+				if ntk == "accel_rail":
+					rail_tier = maxi(rail_tier, int(nte.get("tier", 1)))
+				elif (ntk == "gravity_well" or ntk == "singularity_well") and well_kind == "":
+					well_kind = ntk
+					stepped_tile = nt
+			if not fire_te.is_empty():
+				var b_dmg: int = int(fire_te.get("dot_dmg", 400))
+				if bool(fire_te.get("molten_cage", false)):
+					b_dmg = maxi(b_dmg, int(fire_te.get("fire_dot_dmg", 400))) + int(fire_te.get("cage_bonus_dmg", 0))
 				if engine != null:
 					engine.call("deal_direct_damage_to_enemy", uid, b_dmg, true, "tile_entry_fire")
-			if tk == "accel_rail":
-				var tier: int = int(te.get("tier", 1))
-				if tier >= 2:
-					steps_left += 2
-					if engine != null:
-						engine.call("deal_direct_damage_to_enemy", uid, 300, false, "hyper_rail")
-				else:
-					steps_left += 1
-			elif tk == "gravity_well" or tk == "singularity_well":
-				var entry_dmg: int = 400 if tk == "singularity_well" else 200
+			if rail_tier >= 2:
+				steps_left += 2
+				if engine != null:
+					engine.call("deal_direct_damage_to_enemy", uid, 300, false, "hyper_rail")
+			elif rail_tier == 1:
+				steps_left += 1
+			if well_kind != "":
+				var entry_dmg: int = 400 if well_kind == "singularity_well" else 200
 				var hp_def: Dictionary = state.gd.get_reaction("heavy_pinball") if state.gd != null else {}
 				var pin_mult: int = int(roundf(float(hp_def.get("collision_mult_pct", 150))))
 				if engine != null:
@@ -336,8 +568,8 @@ static func displace_unit(
 		var steps_done: int = 0
 		while steps_left > 0 and chain_depth + steps_done < max_steps:
 			var otile: int = int(obs.get("tile", 0))
-			var next_t: int = otile + dir
-			if next_t < 0 or next_t >= state.grid_size:
+			var next_t: int = step(state, otile, dir)
+			if next_t < 0:
 				if engine != null:
 					engine.call("apply_collision_damage", "obstacle", uid, 100, source_card)
 				break
@@ -348,7 +580,7 @@ static func displace_unit(
 				if engine != null:
 					engine.call("apply_collision_damage", "obstacle", uid, 100, source_card)
 					engine.call("apply_collision_damage", occ_kind, occ_uid, 100, source_card)
-				displace_unit(state, occ_kind, occ_uid, dir * steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
+				displace_unit_dir(state, occ_kind, occ_uid, dir, steps_left, engine, chain_depth + steps_done + 1, source_card, is_pull_action)
 				break
 			obs["tile"] = next_t
 			moved_total += 1
@@ -369,10 +601,15 @@ static func compute_enemy_intent_tiles(state: BattleState, enemy: Dictionary, ac
 
 	var etile: int = int(enemy.get("tile", 0))
 	var sz: int = int(enemy.get("size_tiles", 1))
-	var left_edge: int = etile
-	var right_edge: int = etile + sz - 1
-	var facing_dir: int = -1 if state.player_tile < left_edge else 1
-	var front_origin: int = left_edge if facing_dir < 0 else right_edge
+	var own_fp: Array[int] = footprint_at(state, etile, sz)
+	var e_xy: Vector2i = xy_of(state, etile)
+	var left_x: int = e_xy.x
+	var right_x: int = e_xy.x + sz - 1
+	var row: int = e_xy.y
+	var p_xy: Vector2i = xy_of(state, state.player_tile)
+	var facing_dir: int = -1 if p_xy.x < left_x else 1
+	var front_x: int = left_x if facing_dir < 0 else right_x
+	var front_tile: int = tile_of(state, front_x, row)
 
 	if pattern == "front_1" or pattern == "front_2" or pattern == "front_3":
 		var span: int = 1
@@ -380,20 +617,23 @@ static func compute_enemy_intent_tiles(state: BattleState, enemy: Dictionary, ac
 			span = 2
 		elif pattern == "front_3":
 			span = 3
-		for step: int in range(1, span + 1):
-			var t: int = front_origin + facing_dir * step
-			if t >= 0 and t < state.grid_size:
+		# 2D reach: every tile ahead of the front edge within Manhattan `span` of it.
+		for t: int in range(state.grid_size):
+			var q: Vector2i = xy_of(state, t)
+			if (q.x - front_x) * facing_dir < 1:
+				continue
+			if manhattan(state, front_tile, t) <= span:
 				tiles.append(t)
 		return tiles
 
 	if pattern == "line_left":
-		var t: int = front_origin + facing_dir
-		while t >= 0 and t < state.grid_size:
+		var t: int = tile_of(state, front_x + facing_dir, row)
+		while t >= 0:
 			tiles.append(t)
 			var occ: Dictionary = state.get_entity_at_tile(t)
 			if str(occ.get("kind", "")) == "obstacle":
 				break
-			t += facing_dir
+			t = step(state, t, Vector2i(facing_dir, 0))
 		return tiles
 
 	if pattern == "global_player":
@@ -401,29 +641,40 @@ static func compute_enemy_intent_tiles(state: BattleState, enemy: Dictionary, ac
 		return tiles
 
 	if pattern == "player_and_adj":
-		for offset: int in [-1, 0, 1]:
-			var t: int = state.player_tile + offset
-			if t >= 0 and t < state.grid_size:
-				tiles.append(t)
+		tiles.append(state.player_tile)
+		for n: int in neighbors4(state, state.player_tile):
+			tiles.append(n)
+		tiles.sort()
 		return tiles
 
 	if pattern == "locked_tiles":
 		var locked: Array = enemy.get("locked_tiles", []) as Array
 		for t_var: Variant in locked:
 			var t: int = int(t_var)
-			if t >= 0 and t < state.grid_size:
+			if is_valid_tile(state, t):
 				tiles.append(t)
 		return tiles
 
-	if pattern == "tiles_0_1_2":
-		for t: int in [0, 1, 2]:
-			if t < state.grid_size:
+	if pattern == "tiles_0_1_2" or pattern == "tiles_0_1_2_3":
+		var max_x: int = 2 if pattern == "tiles_0_1_2" else 3
+		for x: int in range(max_x + 1):
+			var t: int = tile_of(state, x, p_xy.y)
+			if t >= 0 and not own_fp.has(t):
 				tiles.append(t)
 		return tiles
 
-	if pattern == "tiles_0_1_2_3":
-		for t: int in [0, 1, 2, 3]:
-			if t < state.grid_size:
+	if pattern == "row" or pattern == "player_row":
+		var r: int = row if pattern == "row" else p_xy.y
+		for x: int in range(grid_w(state)):
+			var t: int = tile_of(state, x, r)
+			if t >= 0 and not own_fp.has(t):
+				tiles.append(t)
+		return tiles
+
+	if pattern == "player_col":
+		for y: int in range(grid_h(state)):
+			var t: int = tile_of(state, p_xy.x, y)
+			if t >= 0 and not own_fp.has(t):
 				tiles.append(t)
 		return tiles
 
@@ -455,19 +706,23 @@ static func get_danger_tiles(state: BattleState) -> Array[int]:
 	return danger
 
 
-static func find_open_tile_far_from_player(state: BattleState, min_dist: int = 2) -> int:
+
+
+static func find_open_tile_far_from_player(state: BattleState, min_dist: int = 2, size_tiles: int = 1, self_uid: int = -1) -> int:
 	var best_tile: int = -1
 	var best_dist: int = -1
 	for t: int in range(state.grid_size):
-		if not state.get_entity_at_tile(t).is_empty():
+		if not can_place_footprint(state, t, size_tiles, "enemy", self_uid):
 			continue
-		var d: int = absi(t - state.player_tile)
+		var d: int = 999
+		for ft: int in footprint_at(state, t, size_tiles):
+			d = mini(d, manhattan(state, ft, state.player_tile))
 		if d >= min_dist and d > best_dist:
 			best_dist = d
 			best_tile = t
 	if best_tile == -1:
 		for t: int in range(state.grid_size):
-			if state.get_entity_at_tile(t).is_empty():
+			if can_place_footprint(state, t, size_tiles, "enemy", self_uid):
 				return t
 	return best_tile
 

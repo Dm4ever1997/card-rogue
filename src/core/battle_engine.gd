@@ -25,8 +25,9 @@ static func create_battle(
 		st.modules.append(mid)
 
 	var cfg: Dictionary = gd.run_config
-	var grid_sz: int = int(roundf(float(gd.tile_config.get("grid_size", 6))))
-	st.init_empty_tiles(grid_sz)
+	var grid_w: int = int(roundf(float(gd.tile_config.get("grid_width", gd.tile_config.get("grid_size", 6)))))
+	var grid_h: int = int(roundf(float(gd.tile_config.get("grid_height", 1))))
+	st.init_empty_tiles(grid_w, grid_h)
 
 	var base_max_hp: int = int(roundf(float(cfg.get("player_base_hp", 10000))))
 	st.player_max_hp = int(battle_opts.get("player_max_hp", base_max_hp))
@@ -40,7 +41,7 @@ static func create_battle(
 	st.current_element = str(core.get("default_element", "kinetic"))
 
 	var enc: Dictionary = gd.get_encounter(encounter_id)
-	st.player_tile = int(roundf(float(enc.get("player_tile", cfg.get("player_start_tile", 1)))))
+	st.player_tile = int(roundf(float(enc.get("player_tile", cfg.get("player_start_tile", 7)))))
 	var wp_override: String = str(battle_opts.get("weather_pool_override", ""))
 	st.weather_pool_id = wp_override if wp_override != "" else str(enc.get("weather_pool", "zone_1"))
 
@@ -104,10 +105,8 @@ static func create_battle(
 	# Opening gravity wells module
 	if st.has_module("opening_wells"):
 		for e: Dictionary in st.enemies:
-			var etile: int = int(e.get("tile", 0))
-			var sz: int = int(e.get("size_tiles", 1))
-			for off: int in range(sz):
-				GridSystem.place_tile(st, etile + off, "gravity_well", 2, engine, false)
+			for ft: int in GridSystem.enemy_footprint(st, e):
+				GridSystem.place_tile(st, ft, "gravity_well", 2, engine, false)
 
 	# Build deck
 	var source_deck: Array = deck_overrides if not deck_overrides.is_empty() else (core.get("starter_deck", []) as Array)
@@ -256,22 +255,12 @@ func _settle_ground_tiles_turn_start() -> void:
 			continue
 
 		if kind == "lava":
-			spread_targets.append(t - 1)
-			spread_targets.append(t + 1)
+			for n: int in GridSystem.neighbors4(state, t):
+				spread_targets.append(n)
 
 		if kind == "singularity_well":
-			# Pull adjacent enemies 1 tile toward t
-			var adj_enemies: Array[int] = []
-			for e: Dictionary in state.get_alive_enemies():
-				var etile: int = int(e.get("tile", 0))
-				var sz: int = int(e.get("size_tiles", 1))
-				if etile == t + 1 or etile + sz - 1 == t - 1:
-					adj_enemies.append(int(e.get("uid", -1)))
-			for euid: int in adj_enemies:
-				var e_ref: Dictionary = state.get_enemy_by_uid(euid)
-				if not e_ref.is_empty():
-					var dir: int = -1 if int(e_ref.get("tile", 0)) > t else 1
-					GridSystem.displace_unit(state, "enemy", euid, dir, self, 0, null, dir < 0)
+			# Pull 4-neighbour enemies 1 tile toward t
+			_pull_adjacent_enemies_toward(t, 1)
 
 		var occ: Dictionary = state.get_entity_at_tile(t)
 		var occ_kind: String = str(occ.get("kind", ""))
@@ -325,7 +314,10 @@ func _execute_summons() -> void:
 			var nearest: Dictionary = _find_nearest_enemy(alive)
 			var nuid: int = int(nearest.get("uid", -1))
 			deal_direct_damage_to_enemy(nuid, 400, false, "sentry_drone")
-			GridSystem.displace_unit(state, "enemy", nuid, 1, self)
+			var n_ref: Dictionary = state.get_enemy_by_uid(nuid)
+			if not n_ref.is_empty() and bool(n_ref.get("alive", false)):
+				var n_dir: Vector2i = GridSystem.direction_away(state, state.player_tile, GridSystem.enemy_closest_tile(state, n_ref, state.player_tile))
+				GridSystem.displace_unit_dir(state, "enemy", nuid, n_dir, 1, self)
 			state.logs.append("SUMMON sentry_drone")
 		elif sid == "gravity_beacon":
 			for e: Dictionary in alive:
@@ -337,7 +329,7 @@ func _find_nearest_enemy(alive: Array[Dictionary]) -> Dictionary:
 	var best: Dictionary = alive[0]
 	var best_d: int = 999
 	for e: Dictionary in alive:
-		var d: int = absi(int(e.get("tile", 0)) - state.player_tile)
+		var d: int = GridSystem.enemy_distance_to_tile(state, e, state.player_tile)
 		if d < best_d:
 			best_d = d
 			best = e
@@ -427,17 +419,7 @@ func shift_element(target_element: String, free_override: bool = false, double_b
 			var te: Dictionary = state.tile_effects[t]
 			var tk: String = str(te.get("kind", ""))
 			if tk == "gravity_well" or tk == "singularity_well":
-				var to_pull: Array[int] = []
-				for e: Dictionary in state.get_alive_enemies():
-					var et: int = int(e.get("tile", 0))
-					var esz: int = int(e.get("size_tiles", 1))
-					if et == t + 1 or et + esz - 1 == t - 1:
-						to_pull.append(int(e.get("uid", -1)))
-				for euid: int in to_pull:
-					var eref: Dictionary = state.get_enemy_by_uid(euid)
-					if not eref.is_empty():
-						var dir: int = -1 if int(eref.get("tile", 0)) > t else 1
-						GridSystem.displace_unit(state, "enemy", euid, dir * bonus_mult, self, 0, null, dir < 0)
+				_pull_adjacent_enemies_toward(t, bonus_mult)
 
 	# Core passive: phase_prism
 	if state.starter_core_id == "phase_prism" and state.prism_draw_triggers_this_turn < 2:
@@ -807,7 +789,8 @@ func _execute_single_op(op_dict: Dictionary, ctx: Dictionary, queue: Array[Dicti
 	if op_name == "move_self":
 		var d: int = int(roundf(float(op_dict.get("delta", 0))))
 		if d != 0:
-			var moved: int = GridSystem.displace_unit(state, "player", 0, d, self, 0, source_card)
+			var mv_dir: Vector2i = _resolve_move_self_dir(str(op_dict.get("direction", "")), d)
+			var moved: int = GridSystem.displace_unit_dir(state, "player", 0, mv_dir, absi(d), self, 0, source_card)
 			if moved > 0 and state.has_module("thruster_boots"):
 				gain_player_shield(300)
 		return
@@ -823,16 +806,26 @@ func _execute_single_op(op_dict: Dictionary, ctx: Dictionary, queue: Array[Dicti
 			state.phase_bonus_charges -= 1
 			state.active_phase_bonus = ""
 		var targets: Array[Dictionary] = _resolve_enemy_targets(str(op_dict.get("target", "enemy")), target_euid)
-		# Sort far-to-near when pushing right, near-to-far when pulling left
-		if not is_pull:
-			targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("tile", 0)) > int(b.get("tile", 0)))
-		else:
-			targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("tile", 0)) < int(b.get("tile", 0)))
+		var forced_dir: Vector2i = GridSystem.direction_from_name(str(op_dict.get("direction", "")))
+		# Keep chain order: push resolves far-to-near from the player, pull near-to-far.
+		_sort_enemies_by_player_distance(targets, not is_pull)
 		for e: Dictionary in targets:
 			if not bool(e.get("alive", false)):
 				continue
-			var push_dir: int = 1 if not is_pull else -1
-			GridSystem.displace_unit(state, "enemy", int(e.get("uid", -1)), push_dir * dist, self, 0, source_card, is_pull)
+			var near_t: int = GridSystem.enemy_closest_tile(state, e, state.player_tile)
+			var disp_dir: Vector2i = forced_dir
+			if disp_dir == GridSystem.DIR_NONE:
+				if is_pull:
+					disp_dir = GridSystem.direction_toward(state, near_t, state.player_tile)
+				else:
+					disp_dir = GridSystem.direction_away(state, state.player_tile, near_t)
+			if disp_dir == GridSystem.DIR_NONE:
+				continue
+			GridSystem.displace_unit_dir(state, "enemy", int(e.get("uid", -1)), disp_dir, dist, self, 0, source_card, is_pull)
+		return
+
+	if op_name == "pull_to_center":
+		_execute_pull_to_center(op_dict, ctx, source_card)
 		return
 
 	if op_name == "spawn_obstacle":
@@ -929,7 +922,7 @@ func _execute_single_op(op_dict: Dictionary, ctx: Dictionary, queue: Array[Dicti
 			var ouid: int = int(other.get("uid", -1))
 			if ouid == target_euid:
 				continue
-			if absi(int(other.get("tile", 0)) - src_tile) <= r_tiles:
+			if src_tile >= 0 and GridSystem.enemy_pair_distance(state, src_e, other) <= r_tiles:
 				_apply_burn(other, b_val, b_turns)
 		return
 
@@ -1119,11 +1112,10 @@ func deal_calculated_damage_to_enemy(uid: int, dmg: int, pierce_pct: int, sunder
 	# Orbit splash module (kinetic damage splashes 40% to ±1)
 	if elem == "kinetic" and state.has_module("orbit_splash"):
 		var splash_dmg: int = int(floor(float(final_dmg * 40) / 100.0))
-		var src_tile: int = int(e.get("tile", 0))
 		for other: Dictionary in state.get_alive_enemies():
 			if int(other.get("uid", -1)) == uid:
 				continue
-			if absi(int(other.get("tile", 0)) - src_tile) <= 1:
+			if GridSystem.enemy_pair_distance(state, e, other) <= 1:
 				deal_direct_damage_to_enemy(int(other.get("uid", -1)), splash_dmg, false, "orbit_splash")
 
 	if int(e.get("hp", 0)) <= 0:
@@ -1132,7 +1124,7 @@ func deal_calculated_damage_to_enemy(uid: int, dmg: int, pierce_pct: int, sunder
 		# Phase hunter on_hit_teleport
 		var edef: Dictionary = state.gd.get_enemy(str(e.get("enemy_id", "")))
 		if bool(edef.get("on_hit_teleport", false)) and not GridSystem.is_enemy_rooted(state, e):
-			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2)
+			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2, int(e.get("size_tiles", 1)), uid)
 			if dest >= 0:
 				e["tile"] = dest
 				state.logs.append("BOSS_TELEPORT %s->%d" % [str(e.get("enemy_id", "")), dest])
@@ -1210,7 +1202,7 @@ func _kill_enemy(e: Dictionary) -> void:
 		var bd: Dictionary = sts["burn"] as Dictionary
 		GridSystem.place_tile(state, dtile, "fire", 2, self, false)
 		for other: Dictionary in state.get_alive_enemies():
-			if absi(int(other.get("tile", 0)) - dtile) <= 2:
+			if GridSystem.enemy_pair_distance(state, e, other) <= 2:
 				_apply_burn(other, int(bd.get("value", 250)), int(bd.get("turns", 2)))
 
 	# Module: grav_death_boom
@@ -1245,10 +1237,9 @@ func apply_collision_damage(kind: String, uid: int, mult_pct: int, source_card: 
 		if sp_pct > 0:
 			var e_src: Dictionary = state.get_enemy_by_uid(uid)
 			if not e_src.is_empty():
-				var st_t: int = int(e_src.get("tile", 0))
 				var sp_dmg: int = int(floor(float(total_dmg * sp_pct) / 100.0))
 				for other: Dictionary in state.get_alive_enemies():
-					if int(other.get("uid", -1)) != uid and absi(int(other.get("tile", 0)) - st_t) <= 1:
+					if int(other.get("uid", -1)) != uid and GridSystem.enemy_pair_distance(state, e_src, other) <= 1:
 						deal_direct_damage_to_enemy(int(other.get("uid", -1)), sp_dmg, false, "gale_splash")
 	elif kind == "obstacle":
 		var o: Dictionary = state.get_obstacle_by_uid(uid)
@@ -1303,10 +1294,14 @@ func _destroy_obstacle(o: Dictionary) -> void:
 			"type": "barrel_explode",
 			"tile": otile,
 		})
-		for t: int in range(maxi(0, otile - erange), mini(state.grid_size - 1, otile + erange) + 1):
+		var hit_uids: Dictionary[int, bool] = {}
+		for t: int in GridSystem.tiles_in_radius(state, otile, erange):
 			var occ: Dictionary = state.get_entity_at_tile(t)
 			if str(occ.get("kind", "")) == "enemy":
-				deal_direct_damage_to_enemy(int(occ.get("uid", -1)), exp_dmg, false, "barrel_explode")
+				var ex_uid: int = int(occ.get("uid", -1))
+				if not hit_uids.has(ex_uid):
+					hit_uids[ex_uid] = true
+					deal_direct_damage_to_enemy(ex_uid, exp_dmg, false, "barrel_explode")
 			elif str(occ.get("kind", "")) == "player":
 				_apply_self_damage(exp_dmg, false)
 			if etile_id != "":
@@ -1340,11 +1335,21 @@ func trigger_deflagration(center_tile: int, oxy_tier: int) -> void:
 		"id": "deflagration",
 		"tile": center_tile,
 	})
-	for t: int in range(maxi(0, center_tile - 1), mini(state.grid_size - 1, center_tile + 1) + 1):
+	# Centre first, then the 4 orthogonal neighbours; a multi-tile enemy is hit once.
+	var blast_tiles: Array[int] = [center_tile]
+	blast_tiles.append_array(GridSystem.neighbors4(state, center_tile))
+	var hit_uids: Dictionary[int, bool] = {}
+	for t: int in blast_tiles:
+		if not GridSystem.is_valid_tile(state, t):
+			continue
 		var d: int = center_dmg if t == center_tile else splash_dmg
 		var occ: Dictionary = state.get_entity_at_tile(t)
 		if str(occ.get("kind", "")) == "enemy":
-			deal_direct_damage_to_enemy(int(occ.get("uid", -1)), d, true, "deflagration")
+			var df_uid: int = int(occ.get("uid", -1))
+			if hit_uids.has(df_uid):
+				continue
+			hit_uids[df_uid] = true
+			deal_direct_damage_to_enemy(df_uid, d, true, "deflagration")
 		elif str(occ.get("kind", "")) == "obstacle":
 			var o: Dictionary = state.get_obstacle_by_uid(int(occ.get("uid", -1)))
 			if not o.is_empty():
@@ -1403,16 +1408,16 @@ func _trigger_overdrive() -> void:
 
 	var hit_enemies: Array[Dictionary] = []
 	for e: Dictionary in state.get_alive_enemies():
-		if absi(int(e.get("tile", 0)) - state.player_tile) <= sw_range:
+		if GridSystem.enemy_distance_to_tile(state, e, state.player_tile) <= sw_range:
 			hit_enemies.append(e)
-	# Push far to near
-	hit_enemies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absi(int(a.get("tile", 0)) - state.player_tile) > absi(int(b.get("tile", 0)) - state.player_tile))
+	# Push far to near (Manhattan distance from the player)
+	_sort_enemies_by_player_distance(hit_enemies, true)
 	for e: Dictionary in hit_enemies:
 		var euid: int = int(e.get("uid", -1))
-		var dir: int = 1 if int(e.get("tile", 0)) >= state.player_tile else -1
+		var sw_dir: Vector2i = GridSystem.direction_away(state, state.player_tile, GridSystem.enemy_closest_tile(state, e, state.player_tile))
 		deal_direct_damage_to_enemy(euid, sw_dmg, true, "overdrive_shockwave")
 		if bool(e.get("alive", false)):
-			GridSystem.displace_unit(state, "enemy", euid, dir * sw_push, self)
+			GridSystem.displace_unit_dir(state, "enemy", euid, sw_dir, sw_push, self)
 		if place_fire:
 			GridSystem.place_tile(state, int(e.get("tile", 0)), "fire", 2, self, false)
 
@@ -1537,28 +1542,33 @@ func _execute_enemy_turn() -> void:
 		if act.has("self_shield"):
 			e["shield"] = int(e.get("shield", 0)) + int(roundf(float(act.get("self_shield", 0))))
 		if act.has("move_toward_player"):
-			var mv_dir: int = -1 if int(e.get("tile", 0)) > state.player_tile else 1
-			GridSystem.displace_unit(state, "enemy", int(e.get("uid", -1)), mv_dir * int(roundf(float(act.get("move_toward_player", 1)))), self)
+			var mv_from: int = GridSystem.enemy_closest_tile(state, e, state.player_tile)
+			var mv_dir: Vector2i = GridSystem.direction_toward(state, mv_from, state.player_tile)
+			GridSystem.displace_unit_dir(state, "enemy", int(e.get("uid", -1)), mv_dir, int(roundf(float(act.get("move_toward_player", 1)))), self)
 		if act.has("push_player") and intent_tiles.has(state.player_tile):
-			GridSystem.displace_unit(state, "player", 0, int(roundf(float(act.get("push_player", -1)))), self)
+			# Negative = knock the player away from the attacker, positive = yank toward it.
+			var pp: int = int(roundf(float(act.get("push_player", -1))))
+			var pp_from: int = GridSystem.enemy_closest_tile(state, e, state.player_tile)
+			var pp_dir: Vector2i = GridSystem.direction_away(state, pp_from, state.player_tile)
+			if pp > 0:
+				pp_dir = -pp_dir
+			GridSystem.displace_unit_dir(state, "player", 0, pp_dir, absi(pp), self)
 		if act.has("rewrite_weather"):
 			rewrite_weather(str(act.get("rewrite_weather", "")), 0, 2, false)
 		if act.has("place_tile"):
 			var pt_tile: int = state.player_tile if str(act.get("range_pattern", "")) == "player_and_adj" else int(e.get("tile", 0))
 			GridSystem.place_tile(state, pt_tile, str(act.get("place_tile", "")), 2, self, false)
 		if act.has("mark_player_tiles"):
-			var marked: Array[int] = []
-			for off: int in [-1, 0, 1]:
-				var mt: int = state.player_tile + off
-				if mt >= 0 and mt < state.grid_size:
-					marked.append(mt)
+			var marked: Array[int] = [state.player_tile]
+			marked.append_array(GridSystem.neighbors4(state, state.player_tile))
+			marked.sort()
 			e["locked_tiles"] = marked
 		if act.has("lock_element_turns"):
 			state.element_lock_turns = maxi(state.element_lock_turns, int(roundf(float(act.get("lock_element_turns", 2)))))
 		if act.has("add_player_overload"):
 			add_overload(int(roundf(float(act.get("add_player_overload", 0)))))
 		if bool(act.get("teleport_away", false)) and not GridSystem.is_enemy_rooted(state, e):
-			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2)
+			var dest: int = GridSystem.find_open_tile_far_from_player(state, 2, int(e.get("size_tiles", 1)), int(e.get("uid", -1)))
 			if dest >= 0:
 				e["tile"] = dest
 
@@ -1781,9 +1791,141 @@ func _infer_card_target_kind(cdef: Dictionary) -> String:
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
 			return "tile"
+		if op_n == "pull_to_center" and str(od.get("center", "target_tile")) == "target_tile":
+			return "tile"
 		if str(od.get("target", "")) == "enemy":
 			return "enemy"
 	return "enemy"
+
+
+# ---------------------------------------------------------------------------
+# 2D displacement helpers
+# ---------------------------------------------------------------------------
+
+## Sorts enemies by Manhattan distance to the player (far first when `far_first`); ties by tile then uid.
+func _sort_enemies_by_player_distance(arr: Array[Dictionary], far_first: bool) -> void:
+	var ptile: int = state.player_tile
+	var st_ref: BattleState = state
+	arr.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: int = GridSystem.enemy_distance_to_tile(st_ref, a, ptile)
+		var db: int = GridSystem.enemy_distance_to_tile(st_ref, b, ptile)
+		if da != db:
+			return da > db if far_first else da < db
+		var ta: int = int(a.get("tile", 0))
+		var tb: int = int(b.get("tile", 0))
+		if ta != tb:
+			return ta > tb if far_first else ta < tb
+		return int(a.get("uid", 0)) < int(b.get("uid", 0))
+	)
+
+
+## move_self direction: explicit `direction` (negative delta reverses it), otherwise
+## delta > 0 steps toward the nearest enemy and delta < 0 away from it.
+func _resolve_move_self_dir(dir_name: String, delta: int) -> Vector2i:
+	var forced: Vector2i = GridSystem.direction_from_name(dir_name)
+	if forced != GridSystem.DIR_NONE:
+		return forced if delta > 0 else -forced
+	var alive: Array[Dictionary] = state.get_alive_enemies()
+	var toward: Vector2i = GridSystem.DIR_RIGHT
+	if not alive.is_empty():
+		var nearest: Dictionary = _find_nearest_enemy(alive)
+		var near_t: int = GridSystem.enemy_closest_tile(state, nearest, state.player_tile)
+		var d: Vector2i = GridSystem.direction_toward(state, state.player_tile, near_t)
+		if d != GridSystem.DIR_NONE:
+			toward = d
+	return toward if delta > 0 else -toward
+
+
+## Tile the player would reach with a one-step move_self (delta sign picks toward/away from the
+## nearest enemy); -1 when blocked by a wall or a unit. Read-only preview for bots and UI hints.
+func preview_move_self_tile(delta: int, dir_name: String = "") -> int:
+	if delta == 0:
+		return state.player_tile
+	var dir: Vector2i = _resolve_move_self_dir(dir_name, delta)
+	var t: int = GridSystem.step(state, state.player_tile, dir)
+	if t < 0 or not state.get_entity_at_tile(t).is_empty():
+		return -1
+	return t
+
+
+## Pulls every alive enemy whose footprint is orthogonally adjacent to `center` toward it.
+func _pull_adjacent_enemies_toward(center: int, steps: int) -> void:
+	var to_pull: Array[int] = []
+	for e: Dictionary in state.get_alive_enemies():
+		if GridSystem.enemy_distance_to_tile(state, e, center) == 1:
+			to_pull.append(int(e.get("uid", -1)))
+	for euid: int in to_pull:
+		var eref: Dictionary = state.get_enemy_by_uid(euid)
+		if eref.is_empty() or not bool(eref.get("alive", false)):
+			continue
+		var from_t: int = GridSystem.enemy_closest_tile(state, eref, center)
+		var dir: Vector2i = GridSystem.direction_toward(state, from_t, center)
+		GridSystem.displace_unit_dir(state, "enemy", euid, dir, steps, self, 0, null, true)
+
+
+## pull_to_center: drags enemies within Manhattan `radius` of a centre tile toward it, one tile at
+## a time, never past the centre. A blocked step is a gather collision (both take collision damage).
+func _execute_pull_to_center(op_dict: Dictionary, ctx: Dictionary, source_card: CardInstance) -> void:
+	var center_mode: String = str(op_dict.get("center", "target_tile"))
+	var target_euid: int = int(ctx.get("target_enemy_uid", -1))
+	var center: int = -1
+	if center_mode == "player":
+		center = state.player_tile
+	elif center_mode == "enemy_tile":
+		var ce: Dictionary = state.get_enemy_by_uid(target_euid)
+		if not ce.is_empty():
+			center = int(ce.get("tile", -1))
+	else:
+		center = int(ctx.get("target_tile", -1))
+	if not GridSystem.is_valid_tile(state, center):
+		return
+	var radius: int = maxi(0, int(roundf(float(op_dict.get("radius", 1)))))
+	var max_steps: int = maxi(1, int(roundf(float(op_dict.get("steps", 1)))))
+	var tgt_mode: String = str(op_dict.get("target", "all_enemies"))
+	var targets: Array[Dictionary] = []
+	for e: Dictionary in _resolve_enemy_targets(tgt_mode, target_euid):
+		var d0: int = GridSystem.enemy_distance_to_tile(state, e, center)
+		if d0 > 0 and d0 <= radius:
+			targets.append(e)
+	var st_ref: BattleState = state
+	targets.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var da: int = GridSystem.enemy_distance_to_tile(st_ref, a, center)
+		var db: int = GridSystem.enemy_distance_to_tile(st_ref, b, center)
+		if da != db:
+			return da < db
+		return int(a.get("uid", 0)) < int(b.get("uid", 0))
+	)
+	state.push_visual_event({ "type": "reaction", "id": "gravity_gather", "tile": center })
+	for e: Dictionary in targets:
+		var euid: int = int(e.get("uid", -1))
+		for s: int in range(max_steps):
+			if not bool(e.get("alive", false)):
+				break
+			if GridSystem.enemy_distance_to_tile(state, e, center) <= 0:
+				break
+			if s > 0 and GridSystem.is_enemy_rooted(state, e):
+				break
+			var from_t: int = GridSystem.enemy_closest_tile(state, e, center)
+			var dir: Vector2i = GridSystem.direction_toward(state, from_t, center)
+			if dir == GridSystem.DIR_NONE:
+				break
+			var leading: Array[int] = GridSystem.footprint_leading_tiles(state, int(e.get("tile", 0)), int(e.get("size_tiles", 1)), dir)
+			if leading.has(-1):
+				break
+			var blocker: Dictionary = {}
+			for lt: int in leading:
+				var o: Dictionary = state.get_entity_at_tile(lt)
+				if not o.is_empty() and not (str(o.get("kind", "")) == "enemy" and int(o.get("uid", -1)) == euid):
+					blocker = o
+					break
+			if not blocker.is_empty():
+				if not GridSystem.is_enemy_rooted(state, e):
+					apply_collision_damage("enemy", euid, 100, source_card)
+					apply_collision_damage(str(blocker.get("kind", "")), int(blocker.get("uid", -1)), 100, source_card)
+				break
+			var moved: int = GridSystem.displace_unit_dir(state, "enemy", euid, dir, 1, self, 0, source_card, true)
+			if moved <= 0:
+				break
 
 
 func _matches_scope_filter(cdef: Dictionary, flt: String) -> bool:

@@ -149,10 +149,21 @@ func _candidate_targets(engine: BattleEngine, cdef: Dictionary) -> Array[Diction
 		for e: Dictionary in st.get_alive_enemies():
 			out.append({ "enemy_uid": int(e.get("uid", -1)), "tile": int(e.get("tile", 3)) })
 	elif tgt_kind == "tile":
+		var seen: Dictionary[int, bool] = {}
 		for e: Dictionary in st.get_alive_enemies():
-			out.append({ "tile": int(e.get("tile", 3)) })
+			var et: int = int(e.get("tile", 9))
+			if not seen.has(et):
+				seen[et] = true
+				out.append({ "tile": et })
+			# 2D gather centres: empty tiles orthogonally next to an enemy.
+			if _has_op(cdef, "pull_to_center"):
+				for ft: int in GridSystem.enemy_footprint(st, e):
+					for n: int in GridSystem.neighbors4(st, ft):
+						if not seen.has(n) and st.get_entity_at_tile(n).is_empty():
+							seen[n] = true
+							out.append({ "tile": n })
 		if out.is_empty():
-			out.append({ "tile": 3 })
+			out.append({ "tile": 9 })
 	elif tgt_kind == "empty_tile":
 		for t: int in range(st.grid_size):
 			if st.get_entity_at_tile(t).is_empty():
@@ -181,15 +192,17 @@ func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, 
 		score += 50 if st.summons.size() < 2 else -10
 
 	if in_danger:
+		var retreat_t: int = engine.preview_move_self_tile(-1)
+		var retreat_safe: bool = retreat_t >= 0 and not danger.has(retreat_t)
 		if cid == "phase_blink":
-			score += 55 if not danger.has(maxi(0, st.player_tile - 1)) else 20
+			score += 55 if retreat_safe else 20
 		elif cid == "backdraft":
-			score += 50 if not danger.has(maxi(0, st.player_tile - 1)) else 25
+			score += 50 if retreat_safe else 25
 		elif cat == "defense":
 			score += 35 if not st.in_overdrive else -40
 		elif cid == "force_wall_card":
 			var wtile: int = int(tgt.get("tile", -1))
-			if wtile == st.player_tile + 1:
+			if wtile == engine.preview_move_self_tile(1):
 				score += 42
 	else:
 		if cat == "defense" and cid != "backdraft":
@@ -227,6 +240,15 @@ func _score_card_play(engine: BattleEngine, ci: CardInstance, cdef: Dictionary, 
 			score += 22
 	if cid == "micro_well" or cid == "accel_track_card":
 		score += 30
+	if _has_op(cdef, "pull_to_center"):
+		var ctile: int = int(tgt.get("tile", -1))
+		if ctile >= 0:
+			var gathered: int = 0
+			for e: Dictionary in st.get_alive_enemies():
+				var gd_e: int = GridSystem.enemy_distance_to_tile(st, e, ctile)
+				if gd_e == 1:
+					gathered += 1
+			score += gathered * 8
 	if cid == "solar_beacon" or cid == "gale_generator" or cid == "gravity_anchor":
 		score += 36
 
@@ -263,8 +285,8 @@ func _card_overload_gain(st: BattleState, cdef: Dictionary, ci: CardInstance) ->
 
 func _has_affordable_escape(engine: BattleEngine, danger: Array[int]) -> bool:
 	var st: BattleState = engine.state
-	var safe_left: int = maxi(0, st.player_tile - 1)
-	if danger.has(safe_left):
+	var safe_tile: int = engine.preview_move_self_tile(-1)
+	if safe_tile < 0 or danger.has(safe_tile):
 		return false
 	for ci: CardInstance in st.hand:
 		if ci.card_id == "phase_blink" or ci.card_id == "backdraft":
@@ -311,6 +333,15 @@ func _target_kind(cdef: Dictionary) -> String:
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
 			return "tile"
+		if op_n == "pull_to_center" and str(od.get("center", "target_tile")) == "target_tile":
+			return "tile"
 		if str(od.get("target", "")) == "enemy":
 			return "enemy"
 	return "enemy"
+
+
+func _has_op(cdef: Dictionary, op_name: String) -> bool:
+	for op_raw: Variant in (cdef.get("ops", []) as Array):
+		if str((op_raw as Dictionary).get("op", "")) == op_name:
+			return true
+	return false

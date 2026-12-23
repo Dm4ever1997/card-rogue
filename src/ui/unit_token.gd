@@ -4,6 +4,9 @@ extends Control
 const MESH_COLS: int = 24
 const MESH_ROWS: int = 32
 const HUD_STRIP_H: float = 48.0
+## With the overhead/under-foot HUD hidden (top info bar is the single HP source) the token only
+## reserves a thin pad below the boots so the feet land exactly on the tile centre.
+const FOOT_PAD: float = 10.0
 
 static var _shared_mesh: ArrayMesh = null
 
@@ -63,6 +66,9 @@ var _lunge_lean: float = 0.0
 var _squash_vec: Vector2 = Vector2.ONE
 var _hit_recoil: float = 0.0
 var _dying: bool = false
+var hud_hidden: bool = true
+var _occlusion_alpha: float = 1.0
+var _fade_tween: Tween = null
 
 
 static func _get_shared_mesh() -> ArrayMesh:
@@ -119,26 +125,109 @@ func get_mesh_global_rect() -> Rect2:
 	return get_global_rect()
 
 
+func _strip_h() -> float:
+	return FOOT_PAD if hud_hidden else HUD_STRIP_H
+
+
+func is_dying() -> bool:
+	return _dying
+
+
+## Click/hover hit box of the character art in the parent (stage) space: central body of the sprite.
+func get_hit_rect_local() -> Rect2:
+	var foot_y: float = size.y - _strip_h()
+	if _mesh_view == null or _mesh_view.size.x <= 0.0:
+		return Rect2(position + Vector2(size.x * 0.2, 0.0), Vector2(size.x * 0.6, foot_y))
+	var mw: float = _mesh_view.size.x
+	var top: float = _mesh_view.position.y + _mesh_view.size.y * 0.06
+	return Rect2(position + Vector2(_mesh_view.position.x + mw * 0.18, top), Vector2(mw * 0.64, maxf(8.0, foot_y - top)))
+
+
+## Occlusion fade used when a unit behind this one is hovered (alpha 1.0 = fully visible).
+func set_occlusion_fade(alpha: float) -> void:
+	var a: float = clampf(alpha, 0.0, 1.0)
+	if is_equal_approx(a, _occlusion_alpha):
+		return
+	_occlusion_alpha = a
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	if _mesh_view == null:
+		return
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		_mesh_view.modulate.a = a
+		self_modulate.a = a
+		return
+	_fade_tween = create_tween()
+	_fade_tween.set_ignore_time_scale(true)
+	_fade_tween.set_parallel(true)
+	_fade_tween.tween_property(_mesh_view, "modulate:a", a, 0.14)
+	_fade_tween.tween_property(self, "self_modulate:a", a, 0.14)
+
+
+func get_occlusion_alpha() -> float:
+	return _occlusion_alpha
+
+
+static func range_pattern_cn(pattern: String) -> String:
+	match pattern:
+		"front_1":
+			return "前方 1 格（2D 射程）"
+		"front_2":
+			return "前方 2 格内（2D 射程）"
+		"front_3":
+			return "前方 3 格内（2D 射程）"
+		"line_left":
+			return "本排直线贯穿（遇障碍停）"
+		"global_player":
+			return "锁定玩家所在格"
+		"player_and_adj":
+			return "玩家格 + 四周相邻格"
+		"locked_tiles":
+			return "已标定的落点格"
+		"tiles_0_1_2":
+			return "玩家所在排的我方 3 格"
+		"tiles_0_1_2_3":
+			return "玩家所在排的前 4 格"
+		"row":
+			return "自身所在整排"
+		"player_row":
+			return "玩家所在整排"
+		"player_col":
+			return "玩家所在整列"
+		"all":
+			return "全场 18 格"
+	return "无（自身行动）"
+
+
 func get_tooltip_data(state: BattleState) -> Dictionary:
 	if state == null:
 		return {}
 	if entity_kind == "player":
+		var pxy: Vector2i = Vector2i(state.tile_x(state.player_tile), state.tile_y(state.player_tile))
+		var p_sts: Array[String] = []
+		for sk: Variant in state.player_statuses.keys():
+			p_sts.append("%s %dT" % [str(sk), int((state.player_statuses[sk] as Dictionary).get("turns", 0))])
 		return {
 			"title": "417 · %s" % UiTheme.element_cn(_element),
 			"color": UiTheme.element_color(_element),
-			"body": "生命 %d/%d  ·  护盾 %d%s\n过载 %d%%  ·  闪避 %d\n相变：%s" % [
+			"body": "生命 %d/%d  ·  护盾 %d%s\n过载 %d%%  ·  闪避 %d\n站位 (%d, %d) · %s\n相变：%s%s\n状态：%s" % [
 				_hp, _max_hp, _shield,
 				" (禁盾)" if state.shield_blocked_until_turn_start else "",
 				int(floor(float(state.overload) / 100.0)), _dodge,
+				pxy.x, pxy.y, ["后排", "中排", "前排"][clampi(pxy.y, 0, 2)],
 				UiTheme.phase_bonus_cn(state.active_phase_bonus),
+				(" · 元素锁定 %dT" % state.element_lock_turns) if state.element_lock_turns > 0 else "",
+				"、".join(p_sts) if not p_sts.is_empty() else "无",
 			],
 		}
 	if entity_kind == "obstacle":
 		var odef: Dictionary = state.gd.get_obstacle(unit_def_id)
+		var o_ref: Dictionary = state.get_obstacle_by_uid(uid)
+		var ot: int = int(o_ref.get("tile", current_tile))
 		return {
 			"title": str(odef.get("name", unit_def_id)),
 			"color": UiTheme.COL_GOLD,
-			"body": "耐久 %d/%d\n%s" % [_hp, _max_hp, str(odef.get("desc", ""))],
+			"body": "耐久 %d/%d\n站位 (%d, %d)\n%s" % [_hp, _max_hp, state.tile_x(ot), state.tile_y(ot), str(odef.get("desc", ""))],
 		}
 	var e: Dictionary = state.get_enemy_by_uid(uid)
 	if e.is_empty():
@@ -146,6 +235,8 @@ func get_tooltip_data(state: BattleState) -> Dictionary:
 	var edef: Dictionary = state.gd.get_enemy(unit_def_id)
 	var acts: Array = edef.get("actions", []) as Array
 	var intent_line: String = "待机"
+	var range_line: String = "攻击范围：无"
+	var ff_line: String = "误伤友军：否"
 	if not acts.is_empty():
 		var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
 		intent_line = "下回合：%s" % str(act.get("name", "行动"))
@@ -160,15 +251,28 @@ func get_tooltip_data(state: BattleState) -> Dictionary:
 		var ash: int = int(roundf(float(act.get("self_shield", 0))))
 		if ash > 0:
 			intent_line += "（+%d 盾）" % ash
+		var pattern: String = str(act.get("range_pattern", "self"))
+		var hit_tiles: Array[int] = GridSystem.compute_enemy_intent_tiles(state, e, act)
+		range_line = "攻击范围：%s" % range_pattern_cn(pattern)
+		if not hit_tiles.is_empty():
+			range_line += " · %d 格%s" % [hit_tiles.size(), "（命中玩家！）" if hit_tiles.has(state.player_tile) else ""]
+		ff_line = "误伤友军：%s" % ("是" if bool(act.get("friendly_fire", false)) else "否")
+	var etile: int = int(e.get("tile", 0))
+	var pos_line: String = "站位 (%d, %d) · %s%s" % [
+		state.tile_x(etile), state.tile_y(etile), ["后排", "中排", "前排"][clampi(state.tile_y(etile), 0, 2)],
+		" · 占 %d 格" % size_tiles if size_tiles > 1 else "",
+	]
 	var lines: Array[String] = [
 		"生命 %d/%d  ·  护盾 %d" % [_hp, _max_hp, _shield],
 		intent_line,
+		range_line,
+		ff_line,
+		pos_line,
 	]
-	if _weak_el != "" or _resist_el != "":
-		lines.append("弱点：%s   抗性：%s" % [
-			UiTheme.element_cn(_weak_el) if _weak_el != "" else "无",
-			UiTheme.element_cn(_resist_el) if _resist_el != "" else "无",
-		])
+	lines.append("弱点：%s   抗性：%s" % [
+		UiTheme.element_cn(_weak_el) if _weak_el != "" else "无",
+		UiTheme.element_cn(_resist_el) if _resist_el != "" else "无",
+	])
 	if _burn_turns > 0:
 		lines.append("点燃：每回合 %d 伤（剩 %dT）" % [_burn_val, _burn_turns])
 	if _weaken:
@@ -273,7 +377,7 @@ func _build_overlays() -> void:
 func _layout_children() -> void:
 	if _mesh_view == null or _bot_panel == null:
 		return
-	var foot_y: float = size.y - HUD_STRIP_H
+	var foot_y: float = size.y - _strip_h()
 	var avail_h: float = maxf(48.0, foot_y - 22.0)
 	var avail_w: float = maxf(48.0, size.x + 28.0)
 
@@ -298,6 +402,7 @@ func _layout_children() -> void:
 	# Position under-foot compact HP bar strip cleanly below feet
 	_bot_panel.position = Vector2(0.0, foot_y + 2.0)
 	_bot_panel.size = Vector2(size.x, HUD_STRIP_H - 2.0)
+	_bot_panel.visible = not hud_hidden and not _dying
 	if _name_lbl != null:
 		_name_lbl.position = Vector2(4.0, 0.0)
 		_name_lbl.size = Vector2(maxf(20.0, size.x - 8.0), 14.0)
@@ -418,7 +523,8 @@ func sync_player(state: BattleState) -> void:
 		_sprite_mat.set_shader_parameter("element_color", UiTheme.element_color(_element))
 		_sprite_mat.set_shader_parameter("overdrive_amount", 1.0 if _in_overdrive else 0.0)
 		_sprite_mat.set_shader_parameter("burn_amount", 0.0)
-		_sprite_mat.set_shader_parameter("shield_amount", 1.0 if _shield > 0 else 0.0)
+		# Shield now reads as a foot halo (drawn in _draw); keep the body art clean.
+		_sprite_mat.set_shader_parameter("shield_amount", 0.0)
 	_bot_panel.queue_redraw()
 	_status_strip.queue_redraw()
 	queue_redraw()
@@ -472,7 +578,7 @@ func sync_enemy(state: BattleState, e: Dictionary) -> void:
 			_intent_kind = "skill"
 			_intent_value = str(act.get("name", "技")).left(2)
 			_intent_col = UiTheme.COL_GOLD
-		_intent_crest.visible = true
+		_intent_crest.visible = not hud_hidden
 	else:
 		_intent_kind = ""
 		_intent_crest.visible = false
@@ -482,7 +588,7 @@ func sync_enemy(state: BattleState, e: Dictionary) -> void:
 		_sprite_mat.set_shader_parameter("element_color", _intent_col)
 		_sprite_mat.set_shader_parameter("overdrive_amount", 0.0)
 		_sprite_mat.set_shader_parameter("burn_amount", 0.90 if _is_burning else 0.0)
-		_sprite_mat.set_shader_parameter("shield_amount", 1.0 if _shield > 0 else 0.0)
+		_sprite_mat.set_shader_parameter("shield_amount", 0.0)
 	_intent_crest.queue_redraw()
 	_bot_panel.queue_redraw()
 	_status_strip.queue_redraw()
@@ -796,7 +902,7 @@ func _spawn_aura_mote() -> void:
 	var cap: int = 18 if (is_hero and _in_overdrive) else (12 if (is_hero or has_smoke or _is_burning) else 0)
 	if _aura_particles.size() >= cap:
 		return
-	var foot_y: float = size.y - HUD_STRIP_H
+	var foot_y: float = size.y - _strip_h()
 	var px: float = size.x * _rng.randf_range(0.24, 0.76)
 	var py: float = foot_y - _rng.randf_range(24.0, maxf(60.0, foot_y * 0.65))
 	var col: Color = UiTheme.element_color(_element)
@@ -861,7 +967,6 @@ func _draw_intent_crest() -> void:
 		return
 	var cw: float = _intent_crest.size.x
 	var ch: float = _intent_crest.size.y
-	var cx: float = cw * 0.5
 	var cy: float = ch * 0.5
 
 	# Sculpted dark-iron pill + riveted antique-brass diamond icon anchor
@@ -974,15 +1079,24 @@ func _draw_status_gems() -> void:
 
 func _draw() -> void:
 	var cx: float = size.x * 0.5
-	var foot_y: float = size.y - HUD_STRIP_H
-	var cy: float = foot_y - minf(110.0, (foot_y) * 0.48)
+	var foot_y: float = size.y - _strip_h()
+	var body_w: float = _mesh_view.size.x if _mesh_view != null else size.x * 0.7
+	var foot_r: float = clampf(body_w * 0.34, 18.0, 74.0) * (1.25 if size_tiles >= 2 else 1.0)
 
-	# 1. Grounded elliptical contact shadow + directional cast shadow right under boots
+	# 1. Grounding: long soft cast shadow toward bottom-right, layered ambient occlusion and a
+	#    tight contact shadow right under the boots (no pedestal / plate under the feet).
 	var sx_shift: float = _lunge_lean * 22.0
-	draw_set_transform(Vector2(cx + sx_shift, foot_y - 2.0), 0.0, Vector2(1.0, 0.22))
-	draw_circle(Vector2(10.0, 0.0), minf(76.0, size.x * 0.44), Color(0.0, 0.0, 0.0, 0.34))
-	draw_circle(Vector2.ZERO, minf(62.0, size.x * 0.38), Color(0.0, 0.0, 0.0, 0.62))
-	draw_circle(Vector2.ZERO, minf(36.0, size.x * 0.24), Color(0.0, 0.0, 0.0, 0.44))
+	var fc: Vector2 = Vector2(cx + sx_shift, foot_y - 1.0)
+	draw_set_transform(fc + Vector2(foot_r * 0.55, foot_r * 0.10), -0.30, Vector2(1.0, 0.20))
+	for li: int in range(4):
+		var lr: float = foot_r * (1.55 - float(li) * 0.18)
+		draw_circle(Vector2(foot_r * 0.55, 0.0), lr, Color(0.0, 0.0, 0.0, 0.07))
+	draw_set_transform(fc, 0.0, Vector2(1.0, 0.26))
+	draw_circle(Vector2.ZERO, foot_r * 1.18, Color(0.0, 0.0, 0.0, 0.16))
+	draw_circle(Vector2.ZERO, foot_r * 0.92, Color(0.0, 0.0, 0.0, 0.22))
+	draw_circle(Vector2.ZERO, foot_r * 0.66, Color(0.0, 0.0, 0.0, 0.30))
+	draw_set_transform(fc + Vector2(0.0, 1.0), 0.0, Vector2(1.0, 0.24))
+	draw_circle(Vector2.ZERO, foot_r * 0.40, Color(0.0, 0.0, 0.0, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 	# 2. Living aura motes (smoke, embers, element energy, overdrive flames)
@@ -993,30 +1107,31 @@ func _draw() -> void:
 		var rad: float = float(m["sz"]) * (1.0 + frac * 1.4 if bool(m["smoke"]) else (1.0 - frac * 0.4))
 		draw_circle(m["p"] as Vector2, rad, Color(col.r, col.g, col.b, alpha))
 
-	# 3. Hero active orbital element ring / overdrive inferno halo
+	# 3. Hero active element ring / overdrive inferno halo at the feet
 	if entity_kind == "player":
 		var el_col: Color = UiTheme.COL_OVERDRIVE if _in_overdrive else UiTheme.element_color(_element)
-		draw_set_transform(Vector2(cx, foot_y - 2.0), 0.0, Vector2(1.0, 0.22))
-		var pulse_r: float = minf(66.0, size.x * 0.42) + sin(_anim_t * 4.2) * 3.0
-		draw_arc(Vector2.ZERO, pulse_r, _anim_t * 1.6, _anim_t * 1.6 + PI * 1.35, 22, Color(el_col.r * 1.3, el_col.g * 1.3, el_col.b * 1.3, 0.65), 3.0, true)
+		draw_set_transform(Vector2(cx, foot_y - 1.0), 0.0, Vector2(1.0, 0.26))
+		var pulse_r: float = foot_r * 1.05 + sin(_anim_t * 4.2) * 2.0
+		draw_arc(Vector2.ZERO, pulse_r, _anim_t * 1.6, _anim_t * 1.6 + PI * 1.35, 22, Color(el_col.r * 1.3, el_col.g * 1.3, el_col.b * 1.3, 0.62), 2.6, true)
 		if _in_overdrive:
-			draw_arc(Vector2.ZERO, pulse_r + 12.0, -_anim_t * 2.2, -_anim_t * 2.2 + PI * 1.5, 24, Color(1.7, 0.72, 0.18, 0.72), 3.5, true)
+			draw_arc(Vector2.ZERO, pulse_r + 9.0, -_anim_t * 2.2, -_anim_t * 2.2 + PI * 1.5, 24, Color(1.7, 0.72, 0.18, 0.72), 3.0, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-	# 4. Translucent faceted plasma shield bubble around shielded units
+	# 4. Shield = glowing halo ring around the boots (never covers the character body)
 	if _shield > 0:
-		var sr: float = minf(68.0, size.x * 0.42)
-		var pts: PackedVector2Array = PackedVector2Array()
-		for si: int in range(6):
-			var sa: float = float(si) * TAU / 6.0 + _anim_t * 0.25
-			pts.append(Vector2(cx, cy) + Vector2(cos(sa) * sr, sin(sa) * sr * 1.12))
-		draw_colored_polygon(pts, Color(0.28, 0.68, 1.0, 0.08))
-		var closed: PackedVector2Array = pts.duplicate()
-		closed.append(pts[0])
-		draw_polyline(closed, Color(0.55, 1.05, 1.55, 0.56), 2.2, true)
+		var sr: float = foot_r * 1.32
+		var sp: float = 0.75 + 0.25 * sin(_anim_t * 3.2 + _anim_phase)
+		draw_set_transform(Vector2(cx, foot_y - 1.0), 0.0, Vector2(1.0, 0.27))
+		draw_circle(Vector2.ZERO, sr, Color(0.28, 0.68, 1.0, 0.10 * sp))
+		draw_arc(Vector2.ZERO, sr, 0.0, TAU, 40, Color(0.55, 1.15, 1.75, 0.80 * sp), 3.2, true)
+		draw_arc(Vector2.ZERO, sr * 0.80, -_anim_t * 1.1, -_anim_t * 1.1 + PI * 1.2, 28, Color(0.80, 1.35, 1.95, 0.70), 2.0, true)
+		for ti: int in range(6):
+			var ta: float = _anim_t * 0.8 + float(ti) * TAU / 6.0
+			draw_circle(Vector2(cos(ta), sin(ta)) * sr, 3.4, Color(0.85, 1.4, 2.0, 0.85 * sp))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _exit_tree() -> void:
-	for tw: Tween in [_move_tween, _react_tween, _lunge_tween, _flash_tween, _trail_tween, _entry_tween, _shield_tween, _hp_shake_tween, _dissolve_tween]:
+	for tw: Tween in [_move_tween, _react_tween, _lunge_tween, _flash_tween, _trail_tween, _entry_tween, _shield_tween, _hp_shake_tween, _dissolve_tween, _fade_tween]:
 		if tw != null and tw.is_valid():
 			tw.kill()

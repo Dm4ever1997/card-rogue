@@ -63,6 +63,18 @@ var _mod_strip: HBoxContainer = null
 var _meta_lbl: Label = null
 var _last_player_hp: int = -1
 
+# Top unit info bar (y 58..166): the single always-on HP / intent source for every unit
+var _ui_player_panel: PanelContainer = null
+var _ui_player_avatar: TextureRect = null
+var _ui_player_name: Label = null
+var _ui_player_hp_bar: ProgressBar = null
+var _ui_player_hp_lbl: Label = null
+var _ui_player_stats_lbl: Label = null
+var _ui_player_status_lbl: Label = null
+var _ui_enemy_panel: PanelContainer = null
+var _ui_enemy_rows: VBoxContainer = null
+var _ui_enemy_row_refs: Array[Dictionary] = []
+
 var _weather_slots: Array[WeatherAstrolabeSlot] = []
 var _weather_meta_lbl: Label = null
 
@@ -258,6 +270,8 @@ func _build_battle_layout() -> void:
 	top_hb.add_child(_build_player_strip())
 	top_hb.add_child(_build_weather_astrolabe())
 	top_hb.add_child(_build_right_top_strip())
+
+	_build_unit_info_bar()
 
 	# Row 3: Bespoke Forged-Iron Bottom Hand Console (236px)
 	var bottom_dock: MarginContainer = MarginContainer.new()
@@ -548,7 +562,7 @@ func _build_floating_tooltip() -> void:
 	vb.add_child(_tooltip_body)
 
 
-func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect2) -> void:
+func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect2, beside: bool = false) -> void:
 	if title == "" or _dragging_card_id != -1:
 		_tooltip_panel.visible = false
 		return
@@ -560,7 +574,19 @@ func _show_tooltip(title: String, body: String, accent: Color, anchor_rect: Rect
 	_tooltip_panel.visible = true
 	var vp_sz: Vector2 = get_viewport_rect().size
 	var tw: float = 246.0 if body != "" else 150.0
-	var th: float = 104.0 if body != "" else 38.0
+	var line_n: int = body.count("\n") + 1 if body != "" else 0
+	var th: float = (34.0 + float(line_n) * 17.0) if body != "" else 38.0
+	if beside:
+		# Unit detail panel sits beside the unit and flips to the LEFT for units on the right half.
+		var flip_left: bool = anchor_rect.get_center().x > vp_sz.x * 0.5
+		var bx: float = (anchor_rect.position.x - tw - 10.0) if flip_left else (anchor_rect.end.x + 10.0)
+		bx = clampf(bx, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
+		var by: float = clampf(anchor_rect.position.y + 8.0, 172.0, maxf(172.0, vp_sz.y - th - 12.0))
+		_tooltip_panel.set_meta("flipped_left", flip_left)
+		_tooltip_panel.position = Vector2(bx, by)
+		_tooltip_panel.size = Vector2(tw, 0.0)
+		return
+	_tooltip_panel.set_meta("flipped_left", false)
 	var px: float = clampf(anchor_rect.position.x + (anchor_rect.size.x - tw) * 0.5, 12.0, maxf(12.0, vp_sz.x - tw - 12.0))
 	var py: float = anchor_rect.end.y + 8.0
 	if py + th > vp_sz.y - 12.0:
@@ -1193,8 +1219,7 @@ func _on_stage_tile_hovered(tile_idx: int) -> void:
 	elif ui_mode == "normal" and tile_idx >= 0:
 		var tip: Dictionary = _stage.get_tooltip_at_tile(tile_idx)
 		if not tip.is_empty():
-			var tr: Rect2 = _stage.get_tile_rect(tile_idx)
-			_show_tooltip(str(tip["title"]), str(tip["body"]), tip["color"] as Color, Rect2(_stage.global_position + tr.position, tr.size))
+			_show_tooltip(str(tip["title"]), str(tip["body"]), tip["color"] as Color, _stage.get_tooltip_anchor_rect(tile_idx), true)
 		else:
 			_hide_tooltip()
 	else:
@@ -1259,7 +1284,6 @@ func handle_tile_click(tile_idx: int) -> void:
 
 
 func _commit_play_card(instance_id: int, target_info: Dictionary) -> void:
-	var ci: CardInstance = engine.state.get_card_in_hand(instance_id)
 	var start_g: Vector2 = _hand.get_card_center_global(instance_id)
 	var res: Dictionary = engine.play_card(instance_id, target_info)
 	if not bool(res.get("ok", false)):
@@ -1427,6 +1451,7 @@ func refresh_all(animate: bool = true) -> void:
 	vfx.set_overdrive_visual(engine.state.in_overdrive, juice.reduce_flash)
 	sfx.set_weather_ambience(engine.state.current_weather_id, engine.state.in_overdrive)
 	_refresh_top_hud()
+	_refresh_unit_info_bar()
 	_refresh_stage(animate)
 	_refresh_hand_and_piles(animate)
 
@@ -1660,9 +1685,236 @@ func _infer_target_kind(cdef: Dictionary) -> String:
 			return "empty_tile"
 		if op_n == "place_tile" and str(od.get("target", "")) == "tile":
 			return "tile"
+		if op_n == "pull_to_center" and str(od.get("center", "target_tile")) == "target_tile":
+			return "tile"
 		if str(od.get("target", "")) == "enemy":
 			return "enemy"
 	return "enemy"
+
+
+# ---------------------------------------------------------------------------
+# Top unit info bar: player panel (left) + one row per enemy (right), avatar + name first
+# ---------------------------------------------------------------------------
+
+func _info_panel_style() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = UiTheme.make_box(Color(0.04, 0.06, 0.09, 0.84), Color(0.60, 0.46, 0.28, 0.80), 1, 6, 8, 5)
+	sb.shadow_color = Color(0.0, 0.0, 0.0, 0.45)
+	sb.shadow_size = 6
+	return sb
+
+
+func _make_avatar_rect(side: float) -> TextureRect:
+	var avatar_rect: TextureRect = TextureRect.new()
+	avatar_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	avatar_rect.custom_minimum_size = Vector2(side, side)
+	avatar_rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	avatar_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	avatar_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	return avatar_rect
+
+
+func _make_info_hp_bar(min_w: float, h: float, fill: Color) -> Array:
+	var bar_wrap: Control = Control.new()
+	bar_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar_wrap.custom_minimum_size = Vector2(min_w, h)
+	bar_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var bar: ProgressBar = ProgressBar.new()
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("background", UiTheme.make_box(Color("#090C11"), Color("#634F35"), 1, 3, 0, 0))
+	bar.add_theme_stylebox_override("fill", UiTheme.make_box(fill, fill.lightened(0.25), 0, 3, 0, 0))
+	bar_wrap.add_child(bar)
+	var lbl: Label = _make_hud_lbl("", 9, Color("#FFF8EB"))
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lbl.add_theme_color_override("font_outline_color", Color("#05070A"))
+	lbl.add_theme_constant_override("outline_size", 3)
+	bar_wrap.add_child(lbl)
+	return [bar_wrap, bar, lbl]
+
+
+func _build_unit_info_bar() -> void:
+	# Left: player core panel
+	_ui_player_panel = PanelContainer.new()
+	_ui_player_panel.name = "UnitInfoPlayer"
+	_ui_player_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_player_panel.clip_contents = true
+	_ui_player_panel.anchor_left = 0.0
+	_ui_player_panel.anchor_right = 0.0
+	_ui_player_panel.offset_left = 10.0
+	_ui_player_panel.offset_right = 344.0
+	_ui_player_panel.offset_top = 58.0
+	_ui_player_panel.offset_bottom = 166.0
+	_ui_player_panel.add_theme_stylebox_override("panel", _info_panel_style())
+	_battle_root.add_child(_ui_player_panel)
+
+	var phb: HBoxContainer = HBoxContainer.new()
+	phb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	phb.add_theme_constant_override("separation", 8)
+	_ui_player_panel.add_child(phb)
+	_ui_player_avatar = _make_avatar_rect(72.0)
+	phb.add_child(_ui_player_avatar)
+
+	var pvb: VBoxContainer = VBoxContainer.new()
+	pvb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	pvb.add_theme_constant_override("separation", 2)
+	phb.add_child(pvb)
+	_ui_player_name = _make_hud_lbl("417", 13, UiTheme.COL_GOLD)
+	_ui_player_name.clip_text = true
+	_ui_player_name.custom_minimum_size = Vector2(60.0, 0.0)
+	pvb.add_child(_ui_player_name)
+	var hp_parts: Array = _make_info_hp_bar(120.0, 14.0, Color("#2EA075"))
+	pvb.add_child(hp_parts[0] as Control)
+	_ui_player_hp_bar = hp_parts[1] as ProgressBar
+	_ui_player_hp_lbl = hp_parts[2] as Label
+	_ui_player_stats_lbl = _make_hud_lbl("", 10, UiTheme.COL_TEXT)
+	_ui_player_stats_lbl.clip_text = true
+	_ui_player_stats_lbl.custom_minimum_size = Vector2(60.0, 0.0)
+	pvb.add_child(_ui_player_stats_lbl)
+	_ui_player_status_lbl = _make_hud_lbl("", 10, UiTheme.COL_MUTED)
+	_ui_player_status_lbl.clip_text = true
+	_ui_player_status_lbl.custom_minimum_size = Vector2(60.0, 0.0)
+	pvb.add_child(_ui_player_status_lbl)
+
+	# Right: enemy roster (one row per enemy)
+	_ui_enemy_panel = PanelContainer.new()
+	_ui_enemy_panel.name = "UnitInfoEnemies"
+	_ui_enemy_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_enemy_panel.clip_contents = true
+	_ui_enemy_panel.anchor_left = 1.0
+	_ui_enemy_panel.anchor_right = 1.0
+	_ui_enemy_panel.offset_left = -364.0
+	_ui_enemy_panel.offset_right = -10.0
+	_ui_enemy_panel.offset_top = 58.0
+	_ui_enemy_panel.offset_bottom = 166.0
+	_ui_enemy_panel.add_theme_stylebox_override("panel", _info_panel_style())
+	_battle_root.add_child(_ui_enemy_panel)
+	_ui_enemy_rows = VBoxContainer.new()
+	_ui_enemy_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ui_enemy_rows.alignment = BoxContainer.ALIGNMENT_CENTER
+	_ui_enemy_rows.add_theme_constant_override("separation", 3)
+	_ui_enemy_panel.add_child(_ui_enemy_rows)
+
+
+func _refresh_unit_info_bar() -> void:
+	if engine == null or _ui_player_panel == null:
+		return
+	var st: BattleState = engine.state
+	var core: Dictionary = gd.get_starter_core(st.starter_core_id)
+	var el_col: Color = UiTheme.element_color(st.current_element)
+	_ui_player_avatar.texture = ArtRegistry.get_unit_avatar("player", "417")
+	_ui_player_name.text = "417 · %s" % str(core.get("name", st.starter_core_id))
+	_ui_player_name.add_theme_color_override("font_color", el_col.lerp(UiTheme.COL_GOLD, 0.45))
+	_ui_player_hp_bar.max_value = float(maxi(1, st.player_max_hp))
+	_ui_player_hp_bar.value = float(st.player_hp)
+	_ui_player_hp_lbl.text = "%d / %d" % [st.player_hp, st.player_max_hp]
+	var row_n: Array[String] = ["后排", "中排", "前排"]
+	var pyy: int = clampi(st.tile_y(st.player_tile), 0, 2)
+	_ui_player_stats_lbl.text = "盾 %d%s · 过载 %d%% · 闪避 %d · 站位(%d,%d)%s" % [
+		st.player_shield, "(禁)" if st.shield_blocked_until_turn_start else "",
+		int(floor(float(st.overload) / 100.0)), st.player_dodge,
+		st.tile_x(st.player_tile), pyy, row_n[pyy],
+	]
+	var parts: Array[String] = ["%s相" % UiTheme.element_cn(st.current_element)]
+	if st.active_phase_bonus != "":
+		parts.append("相变:%s" % UiTheme.phase_bonus_cn(st.active_phase_bonus))
+	if st.element_lock_turns > 0:
+		parts.append("元素锁定%dT" % st.element_lock_turns)
+	if st.in_overdrive:
+		parts.append("失控狂暴")
+	for sk: Variant in st.player_statuses.keys():
+		parts.append("%s%dT" % [str(sk), int((st.player_statuses[sk] as Dictionary).get("turns", 0))])
+	_ui_player_status_lbl.text = " · ".join(parts)
+
+	# Enemy rows (rebuilt each refresh; at most 3 fit the 108 px band)
+	for ch: Node in _ui_enemy_rows.get_children():
+		_ui_enemy_rows.remove_child(ch)
+		ch.queue_free()
+	_ui_enemy_row_refs = []
+	var shown: int = 0
+	for e: Dictionary in st.get_alive_enemies():
+		if shown >= 3:
+			break
+		shown += 1
+		_ui_enemy_rows.add_child(_build_enemy_info_row(st, e))
+
+
+func _build_enemy_info_row(st: BattleState, e: Dictionary) -> HBoxContainer:
+	var eid: String = str(e.get("enemy_id", ""))
+	var row: HBoxContainer = HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	row.custom_minimum_size = Vector2(0.0, 30.0)
+	var av: TextureRect = _make_avatar_rect(30.0)
+	av.texture = ArtRegistry.get_unit_avatar("enemy", eid)
+	row.add_child(av)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 1)
+	row.add_child(vb)
+
+	var l1: HBoxContainer = HBoxContainer.new()
+	l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l1.add_theme_constant_override("separation", 5)
+	vb.add_child(l1)
+	var name_lbl: Label = _make_hud_lbl(str(e.get("name", eid)), 11, Color("#F7E6D8"))
+	name_lbl.clip_text = true
+	name_lbl.custom_minimum_size = Vector2(64.0, 0.0)
+	l1.add_child(name_lbl)
+	var wr: Array[String] = []
+	var weak: String = str(e.get("weak", ""))
+	var resist: String = str(e.get("resist", ""))
+	if weak != "":
+		wr.append("弱%s" % UiTheme.element_cn(weak).left(1))
+	if resist != "":
+		wr.append("抗%s" % UiTheme.element_cn(resist).left(1))
+	var wr_lbl: Label = _make_hud_lbl(" ".join(wr), 10, UiTheme.element_color(weak) if weak != "" else UiTheme.COL_MUTED)
+	l1.add_child(wr_lbl)
+	var intent_lbl: Label = _make_hud_lbl(_enemy_intent_text(st, e), 10, Color("#FCA5A5"))
+	intent_lbl.clip_text = true
+	intent_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	intent_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	intent_lbl.custom_minimum_size = Vector2(40.0, 0.0)
+	l1.add_child(intent_lbl)
+
+	var hp_parts: Array = _make_info_hp_bar(100.0, 11.0, UiTheme.COL_DANGER)
+	vb.add_child(hp_parts[0] as Control)
+	var bar: ProgressBar = hp_parts[1] as ProgressBar
+	var hp_lbl: Label = hp_parts[2] as Label
+	bar.max_value = float(maxi(1, int(e.get("max_hp", 1))))
+	bar.value = float(int(e.get("hp", 0)))
+	var sh: int = int(e.get("shield", 0))
+	hp_lbl.text = "%d / %d%s" % [int(e.get("hp", 0)), int(e.get("max_hp", 1)), ("  盾 %d" % sh) if sh > 0 else ""]
+	_ui_enemy_row_refs.append({ "uid": int(e.get("uid", -1)), "avatar": av, "name": name_lbl, "intent": intent_lbl, "hp": hp_lbl })
+	return row
+
+
+func _enemy_intent_text(st: BattleState, e: Dictionary) -> String:
+	var edef: Dictionary = gd.get_enemy(str(e.get("enemy_id", "")))
+	var acts: Array = edef.get("actions", []) as Array
+	if acts.is_empty():
+		return "待机"
+	var act: Dictionary = acts[int(e.get("action_index", 0)) % acts.size()] as Dictionary
+	var nm: String = str(act.get("name", "行动"))
+	var admg: int = int(roundf(float(act.get("damage", 0))))
+	if admg > 0:
+		admg = int(floor(float(admg * st.enemy_dmg_mult_pct) / 100.0))
+		if (e.get("statuses", {}) as Dictionary).has("weaken"):
+			admg = int(floor(float(admg * 70) / 100.0))
+		if st.in_overdrive:
+			admg = int(floor(float(admg * 200) / 100.0))
+		return "攻%d %s" % [admg, nm]
+	var ash: int = int(roundf(float(act.get("self_shield", 0))))
+	if ash > 0:
+		return "盾+%d %s" % [ash, nm]
+	return nm
 
 
 func _reason_cn(reason: String) -> String:

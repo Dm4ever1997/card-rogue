@@ -18,6 +18,7 @@
     "move_self",
     "push",
     "pull",
+    "pull_to_center",
     "spawn_obstacle",
     "place_tile",
     "apply_status",
@@ -716,9 +717,9 @@
       "rarity": "starter",
       "ops": [
         { "op": "place_tile", "tile_id": "gravity_well", "turns": 2, "target": "tile" },
-        { "op": "pull", "value": 1, "target": "all_enemies" }
+        { "op": "pull_to_center", "center": "target_tile", "radius": 1, "steps": 1, "target": "all_enemies" }
       ],
-      "desc": "重力：铺设重力井（叠放升为奇点井），全体拉近 1 格。"
+      "desc": "重力：在目标格铺设重力井（叠放升为奇点井），并把井周围 1 格内的敌人向井心拖拽 1 格。"
     },
     {
       "id": "gravity_siphon",

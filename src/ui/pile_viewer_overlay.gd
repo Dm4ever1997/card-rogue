@@ -113,15 +113,15 @@ func _build_mini_card(card_id: String, muts: Array[String], payload: Dictionary,
 	var ft: String = ArtRegistry.get_frame_type_for_card(cdef)
 	var sockets: Dictionary = ArtRegistry.get_frame_sockets(ft)
 
-	var wrap: VBoxContainer = VBoxContainer.new()
-	wrap.add_theme_constant_override("separation", 4)
-	wrap.custom_minimum_size = Vector2(150.0, 224.0 if not pickable else 254.0)
+	var wrap_box: VBoxContainer = VBoxContainer.new()
+	wrap_box.add_theme_constant_override("separation", 4)
+	wrap_box.custom_minimum_size = Vector2(150.0, 224.0 if not pickable else 254.0)
 
 	var card: PanelContainer = PanelContainer.new()
 	card.custom_minimum_size = Vector2(146.0, 219.0)
 	card.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	wrap.add_child(card)
+	wrap_box.add_child(card)
 
 	var rc: Control = Control.new()
 	rc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -221,9 +221,9 @@ func _build_mini_card(card_id: String, muts: Array[String], payload: Dictionary,
 			card_picked.emit(payload)
 			close_overlay()
 		)
-		wrap.add_child(pick_btn)
+		wrap_box.add_child(pick_btn)
 
-	return wrap
+	return wrap_box
 
 
 func _apply_norm_rect(ctrl: Control, r: Rect2) -> void:

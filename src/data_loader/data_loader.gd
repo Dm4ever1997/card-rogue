@@ -158,6 +158,18 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 	var grid_size: int = _to_int(tiles_doc.get("grid_size", 0))
 	if not _is_whole_int(tiles_doc.get("grid_size")) or grid_size <= 0:
 		errors.append("tiles.grid_size must be a positive integer")
+	var grid_width: int = _to_int(tiles_doc.get("grid_width", grid_size))
+	var grid_height: int = _to_int(tiles_doc.get("grid_height", 1))
+	if tiles_doc.has("grid_width") and (not _is_whole_int(tiles_doc.get("grid_width")) or grid_width <= 0):
+		errors.append("tiles.grid_width must be a positive integer")
+	if tiles_doc.has("grid_height") and (not _is_whole_int(tiles_doc.get("grid_height")) or grid_height <= 0):
+		errors.append("tiles.grid_height must be a positive integer")
+	if grid_width <= 0:
+		grid_width = 1
+	if grid_height <= 0:
+		grid_height = 1
+	if grid_size != grid_width * grid_height:
+		errors.append("tiles.grid_size (%d) must equal grid_width * grid_height (%d x %d)" % [grid_size, grid_width, grid_height])
 	if not _is_scaled_50(tiles_doc.get("collision_base_dmg")):
 		errors.append("tiles.collision_base_dmg must be integer multiple of 50")
 
@@ -373,6 +385,9 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 			var pt: String = str(act.get("place_tile", ""))
 			if pt != "" and not tile_ids.has(pt):
 				errors.append("enemy %s action place_tile unknown tile: %s" % [eid, pt])
+			var rp: String = str(act.get("range_pattern", "self"))
+			if not GridSystem.INTENT_PATTERNS.has(rp):
+				errors.append("enemy %s action unknown range_pattern: %s" % [eid, rp])
 
 	# 9. Encounters & Run Config
 	var run_cfg: Dictionary = _get_dict(encounters_doc, "run_config")
@@ -433,6 +448,10 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 			var sz: int = _to_int(enemy_map[eid].get("size_tiles", 1))
 			if not _is_whole_int(ent.get("tile")):
 				errors.append("encounter %s enemy %s invalid tile" % [enc_id, eid])
+				continue
+			# Multi-tile enemies occupy adjacent columns of ONE row and must not wrap to the next row.
+			if etile >= 0 and etile < grid_size and posmod(etile, grid_width) + sz > grid_width:
+				errors.append("encounter %s enemy %s footprint at tile %d (size %d) crosses the row edge" % [enc_id, eid, etile, sz])
 				continue
 			for offset: int in range(sz):
 				var t_idx: int = etile + offset
@@ -594,6 +613,21 @@ static func _validate_ops_list(ops: Array, label: String, ctx: Dictionary, error
 			var el: String = str(op_dict.get("element", ""))
 			if el != "next" and not elem_ids.has(el):
 				errors.append("%s[%d] shift_element unknown element: %s" % [label, i, el])
+		if op_name == "move_self" or op_name == "push" or op_name == "pull":
+			var dn: String = str(op_dict.get("direction", ""))
+			if dn != "" and not ["left", "right", "up", "down"].has(dn):
+				errors.append("%s[%d] %s.direction must be left/right/up/down: %s" % [label, i, op_name, dn])
+		if op_name == "pull_to_center":
+			var cm: String = str(op_dict.get("center", "target_tile"))
+			if not ["target_tile", "player", "enemy_tile"].has(cm):
+				errors.append("%s[%d] pull_to_center.center must be target_tile/player/enemy_tile: %s" % [label, i, cm])
+			if not _is_whole_int(op_dict.get("radius", 1)) or _to_int(op_dict.get("radius", 1)) < 1:
+				errors.append("%s[%d] pull_to_center.radius must be integer >= 1" % [label, i])
+			if not _is_whole_int(op_dict.get("steps", 1)) or _to_int(op_dict.get("steps", 1)) < 1:
+				errors.append("%s[%d] pull_to_center.steps must be integer >= 1" % [label, i])
+			var tm: String = str(op_dict.get("target", "all_enemies"))
+			if tm != "all_enemies" and tm != "enemy":
+				errors.append("%s[%d] pull_to_center.target must be all_enemies or enemy: %s" % [label, i, tm])
 	return has_heal
 
 
@@ -601,7 +635,7 @@ static func _card_has_displacement(card: Dictionary) -> bool:
 	for op_raw: Variant in _get_array(card, "ops"):
 		if typeof(op_raw) == TYPE_DICTIONARY:
 			var op_name: String = str((op_raw as Dictionary).get("op", ""))
-			if op_name == "move_self" or op_name == "push" or op_name == "pull":
+			if op_name == "move_self" or op_name == "push" or op_name == "pull" or op_name == "pull_to_center":
 				return true
 	var by_elem: Dictionary = _get_dict(card, "by_element")
 	for e_key: Variant in by_elem.keys():
@@ -610,7 +644,7 @@ static func _card_has_displacement(card: Dictionary) -> bool:
 			for bop_raw: Variant in _get_array(branch as Dictionary, "ops"):
 				if typeof(bop_raw) == TYPE_DICTIONARY:
 					var bop_name: String = str((bop_raw as Dictionary).get("op", ""))
-					if bop_name == "move_self" or bop_name == "push" or bop_name == "pull":
+					if bop_name == "move_self" or bop_name == "push" or bop_name == "pull" or bop_name == "pull_to_center":
 						return true
 	return false
 

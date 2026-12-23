@@ -166,11 +166,32 @@ func test_reject_overlapping_enemy_tiles() -> bool:
 		var e: Dictionary = e_raw as Dictionary
 		if str(e.get("id", "")) == "z1_boss_sweeper":
 			var enemies_arr: Array = e["enemies"] as Array
-			# boss_sweeper occupies tile 3 and 4; move mortar from 5 to 4 to overlap
-			(enemies_arr[1] as Dictionary)["tile"] = 4
+			# boss_sweeper occupies tile 9 and 10 (same row); move mortar from 15 to 10 to overlap
+			(enemies_arr[1] as Dictionary)["tile"] = 10
 			break
 	var errors: Array[String] = DataLoader.validate_bundle(bundle)
 	assert_has_error_containing(errors, "overlap", "catch overlapping enemy tiles")
+	# 2-tile boss must not wrap across rows: origin at column 5 (tile 11) would spill into tile 12
+	var bundle_wrap: Dictionary = _fresh_bundle()
+	var enc_arr_w: Array = (bundle_wrap["encounters"] as Dictionary)["encounters"] as Array
+	for e_raw_w: Variant in enc_arr_w:
+		var ew: Dictionary = e_raw_w as Dictionary
+		if str(ew.get("id", "")) == "z1_boss_sweeper":
+			((ew["enemies"] as Array)[0] as Dictionary)["tile"] = 11
+			break
+	var errors_w: Array[String] = DataLoader.validate_bundle(bundle_wrap)
+	assert_has_error_containing(errors_w, "crosses the row edge", "catch 2-tile boss crossing the row edge")
+	# grid_size must equal grid_width * grid_height
+	var bundle_gs: Dictionary = _fresh_bundle()
+	(bundle_gs["tiles"] as Dictionary)["grid_size"] = 6
+	var errors_gs: Array[String] = DataLoader.validate_bundle(bundle_gs)
+	assert_has_error_containing(errors_gs, "grid_width * grid_height", "catch grid_size mismatch")
+	# pull_to_center params are validated
+	var bundle_pc: Dictionary = _fresh_bundle()
+	var cards_pc: Array = (bundle_pc["cards"] as Dictionary)["cards"] as Array
+	((cards_pc[0] as Dictionary)["ops"] as Array).append({ "op": "pull_to_center", "center": "nowhere", "radius": 1, "steps": 1 })
+	var errors_pc: Array[String] = DataLoader.validate_bundle(bundle_pc)
+	assert_has_error_containing(errors_pc, "pull_to_center.center", "catch invalid pull_to_center center")
 	return true
 
 

@@ -3,7 +3,7 @@
   "run_config": {
     "player_base_hp": 6500,
     "player_base_ep_max": 4,
-    "player_start_tile": 1,
+    "player_start_tile": 7,
     "draw_turn_1": 5,
     "draw_per_turn": 3,
     "hand_cap": 10,
@@ -53,13 +53,13 @@
       "zone": 1,
       "tier": "normal",
       "weather_pool": "zone_1",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "riot_unit", "tile": 3 },
-        { "enemy_id": "riot_unit", "tile": 4 }
+        { "enemy_id": "riot_unit", "tile": 9 },
+        { "enemy_id": "riot_unit", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 5 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     },
     {
@@ -68,10 +68,10 @@
       "zone": 1,
       "tier": "normal",
       "weather_pool": "zone_1",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "raider_unit", "tile": 3 },
-        { "enemy_id": "hound_unit", "tile": 4 }
+        { "enemy_id": "raider_unit", "tile": 9 },
+        { "enemy_id": "hound_unit", "tile": 15 }
       ],
       "obstacles": []
     },
@@ -81,13 +81,13 @@
       "zone": 1,
       "tier": "elite",
       "weather_pool": "zone_1",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "steam_walker", "tile": 4 },
-        { "enemy_id": "riot_unit", "tile": 3 }
+        { "enemy_id": "steam_walker", "tile": 9 },
+        { "enemy_id": "riot_unit", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 5 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     },
     {
@@ -96,10 +96,10 @@
       "zone": 1,
       "tier": "boss",
       "weather_pool": "zone_1",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "boss_sweeper", "tile": 3 },
-        { "enemy_id": "mortar_unit", "tile": 5 }
+        { "enemy_id": "boss_sweeper", "tile": 9 },
+        { "enemy_id": "mortar_unit", "tile": 15 }
       ],
       "obstacles": []
     },
@@ -109,13 +109,13 @@
       "zone": 2,
       "tier": "normal",
       "weather_pool": "zone_2_thermal",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "hound_unit", "tile": 3 },
-        { "enemy_id": "mortar_unit", "tile": 5 }
+        { "enemy_id": "hound_unit", "tile": 9 },
+        { "enemy_id": "mortar_unit", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 4 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     },
     {
@@ -124,10 +124,10 @@
       "zone": 2,
       "tier": "elite",
       "weather_pool": "zone_2_kinetic_gravity",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "rail_enforcer", "tile": 4 },
-        { "enemy_id": "raider_unit", "tile": 3 }
+        { "enemy_id": "rail_enforcer", "tile": 9 },
+        { "enemy_id": "raider_unit", "tile": 15 }
       ],
       "obstacles": []
     },
@@ -137,13 +137,13 @@
       "zone": 2,
       "tier": "boss",
       "weather_pool": "zone_2_thermal",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "boss_smelter", "tile": 4 },
-        { "enemy_id": "riot_unit", "tile": 3 }
+        { "enemy_id": "boss_smelter", "tile": 9 },
+        { "enemy_id": "riot_unit", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 5 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     },
     {
@@ -152,10 +152,10 @@
       "zone": 2,
       "tier": "boss",
       "weather_pool": "zone_2_kinetic_gravity",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "boss_phase_hunter", "tile": 4 },
-        { "enemy_id": "mortar_unit", "tile": 5 }
+        { "enemy_id": "boss_phase_hunter", "tile": 9 },
+        { "enemy_id": "mortar_unit", "tile": 15 }
       ],
       "obstacles": []
     },
@@ -165,13 +165,13 @@
       "zone": 3,
       "tier": "elite",
       "weather_pool": "zone_3",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "rail_enforcer", "tile": 3 },
-        { "enemy_id": "steam_walker", "tile": 4 }
+        { "enemy_id": "rail_enforcer", "tile": 9 },
+        { "enemy_id": "steam_walker", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 5 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     },
     {
@@ -180,13 +180,13 @@
       "zone": 3,
       "tier": "boss",
       "weather_pool": "zone_3",
-      "player_tile": 1,
+      "player_tile": 7,
       "enemies": [
-        { "enemy_id": "boss_arbiter", "tile": 4 },
-        { "enemy_id": "mortar_unit", "tile": 5 }
+        { "enemy_id": "boss_arbiter", "tile": 9 },
+        { "enemy_id": "mortar_unit", "tile": 15 }
       ],
       "obstacles": [
-        { "obstacle_id": "barrel", "tile": 3 }
+        { "obstacle_id": "barrel", "tile": 16 }
       ]
     }
   ]

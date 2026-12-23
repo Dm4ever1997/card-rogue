@@ -1,6 +1,8 @@
 {
   "version": "1.0",
-  "grid_size": 6,
+  "grid_width": 6,
+  "grid_height": 3,
+  "grid_size": 18,
   "collision_base_dmg": 400,
   "max_chain_steps": 12,
   "tiles": [
@@ -25,7 +27,7 @@
       "anchor": false,
       "spread_fire_adj": true,
       "same_upgrade_to": "lava",
-      "desc": "由火+火升阶：回合初 800 真伤并向左右相邻格蔓延火格。"
+      "desc": "由火+火升阶：回合初 800 真伤并向四周（上下左右）相邻格蔓延火格。"
     },
     {
       "id": "oxygen",
@@ -63,7 +65,7 @@
       "pull_adj_range": 1,
       "anchor": true,
       "same_upgrade_to": "singularity_well",
-      "desc": "由重力井+重力井升阶：回合初将两侧 1 格内敌人吸近并造成 400 真伤。"
+      "desc": "由重力井+重力井升阶：回合初将四周 1 格内敌人吸近并造成 400 真伤。"
     },
     {
       "id": "accel_rail",
@@ -100,7 +102,7 @@
       "explode_range": 1,
       "explode_tile": "fire",
       "blocks_attack": true,
-      "desc": "受撞或破损即爆炸：左右 1 格 800 伤并铺火。"
+      "desc": "受撞或破损即爆炸：周围 1 格（曼哈顿）800 伤并铺火。"
     }
   ],
   "reactions": [
@@ -113,7 +115,7 @@
       "splash_range": 1,
       "splash_dmg": 500,
       "consumes_oxygen": true,
-      "desc": "格上 1000 无视盾火伤，并波及左右 1 格各 500。"
+      "desc": "格上 1000 无视盾火伤，并波及四周相邻格各 500。"
     },
     {
       "id": "molten_cage",
