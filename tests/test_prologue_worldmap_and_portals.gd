@@ -42,6 +42,7 @@ func _run_all() -> void:
 		"test_bidirectional_p1_to_p6_portals_and_antisoftlock",
 		"test_minimap_realtime_tracking_and_collapse",
 		"test_world_map_m_esc_and_stage_presets",
+		"test_world_map_fast_travel_and_exploration_feel",
 		"test_save_load_position_and_legacy_fallback",
 	]
 	for t: String in tests:
@@ -281,6 +282,87 @@ func test_world_map_m_esc_and_stage_presets() -> bool:
 	main_node.world_map._unhandled_input(ev_m)
 	await process_frame
 	assert_eq(main_node.world_map.is_map_open(), false, "M closes WorldMapOverlay")
+
+	main_node.queue_free()
+	await process_frame
+	await process_frame
+	return true
+
+
+func test_world_map_fast_travel_and_exploration_feel() -> bool:
+	_cleanup_save()
+	var packed: PackedScene = load("res://src/prologue/scenes/prologue_main.tscn") as PackedScene
+	var main_node: PrologueMain = packed.instantiate() as PrologueMain
+	root.add_child(main_node)
+	await process_frame
+	main_node.p_state.set_save_path_for_test(TEST_SAVE_PATH)
+
+	# 1. Start in world_map preset (P4 unlocked P1..P5, P6 locked)
+	main_node.apply_stage_preset("world_map")
+	await process_frame
+	await process_frame
+
+	var tbtn: Button = main_node.world_map.get_travel_button()
+	assert_true(tbtn != null, "WorldMapOverlay exposes FastTravelButton")
+	# Current area -> disabled
+	main_node.world_map.select_area("p4_market")
+	assert_eq(main_node.world_map.can_fast_travel_to("p4_market"), false, "cannot fast travel to current area p4_market")
+	assert_eq(tbtn.disabled, true, "travel button disabled for current area")
+
+	# Locked area P6 -> disabled with unlock hint
+	main_node.world_map.select_area("p6_launch")
+	assert_eq(main_node.world_map.is_area_unlocked("p6_launch"), false, "p6_launch is locked before B03")
+	assert_eq(main_node.world_map.can_fast_travel_to("p6_launch"), false, "cannot fast travel to locked p6_launch")
+	assert_eq(tbtn.disabled, true, "travel button disabled for locked p6_launch")
+	assert_true(tbtn.text.contains("未解锁"), "locked travel button shows unlock condition")
+	assert_eq(main_node.world_map.request_fast_travel_selected(), false, "request_fast_travel_selected blocks locked area")
+
+	# Unlocked area P1 -> enabled and teleports smoothly + auto-saves
+	main_node.world_map.select_area("p1_pipe")
+	assert_eq(main_node.world_map.is_area_unlocked("p1_pipe"), true, "p1_pipe is unlocked")
+	assert_eq(main_node.world_map.can_fast_travel_to("p1_pipe"), true, "can fast travel to unlocked p1_pipe")
+	assert_eq(tbtn.disabled, false, "travel button enabled for unlocked p1_pipe")
+	assert_true(main_node.world_map.request_fast_travel_selected(), "fast travel to p1_pipe triggered")
+	await process_frame
+	await process_frame
+	assert_eq(main_node.world_map.is_map_open(), false, "WorldMap closes after fast travel")
+	assert_eq(main_node.p_state.current_area, "p1_pipe", "player fast-traveled to p1_pipe")
+	assert_true(main_node.p_state.has_save(), "fast travel auto-saved game")
+
+	# Clicking minimap canvas opens WorldMapOverlay directly
+	var click_ev: InputEventMouseButton = InputEventMouseButton.new()
+	click_ev.button_index = MOUSE_BUTTON_LEFT
+	click_ev.pressed = true
+	main_node.hud.minimap._on_canvas_gui_input(click_ev)
+	await process_frame
+	assert_eq(main_node.world_map.is_map_open(), true, "clicking minimap opens WorldMapOverlay")
+	main_node.world_map.close_map()
+	await process_frame
+
+	# P6 post-B04 finale lock blocks leaving P6 via fast travel
+	main_node.p_state.record_battle_result("B03", "victory")
+	main_node._enter_gameplay_area("p6_launch", "start")
+	main_node.p_state.set_flag("p6_boss_won", true)
+	main_node._on_hud_world_map_requested()
+	await process_frame
+	main_node.world_map.select_area("p1_pipe")
+	assert_eq(main_node.world_map.can_fast_travel_to("p1_pipe"), false, "P6 post-B04 finale locks fast travel away")
+	assert_eq(tbtn.disabled, true, "travel button disabled during P6 launch finale")
+	main_node.world_map.close_map()
+	await process_frame
+
+	# Exploration feel: mouse-steering walk + WASD priority + foot dust spawn
+	main_node.player.input_locked = false
+	main_node.p_state.set_busy(false)
+	main_node.player.teleport_to(Vector2(500.0, 860.0), "right")
+	main_node.player.set_mouse_walk_target_for_test(true, Vector2(900.0, 860.0))
+	var m_dir: Vector2 = main_node.player.compute_move_direction(Vector2.ZERO)
+	assert_true(m_dir.x > 0.9, "mouse-walk computes normalized direction toward cursor")
+	var kb_dir: Vector2 = main_node.player.compute_move_direction(Vector2(-1.0, 0.0))
+	assert_true(kb_dir.x < -0.9, "WASD/arrow input takes strict priority over mouse-walk")
+	main_node.player._physics_process(0.14)
+	assert_true(main_node.player.get_dust_particle_count() >= 1, "walking spawns subtle foot dust particles")
+	main_node.player.set_mouse_walk_target_for_test(false)
 
 	main_node.queue_free()
 	await process_frame

@@ -20,6 +20,7 @@ var blackout_factor: float = 0.0
 var bg_sprite: Sprite2D = null
 var wall_body: StaticBody2D = null
 var portal_floor_layer: Node2D = null
+var _interact_glow_layer: Node2D = null
 var y_sort_layer: Node2D = null
 var foreground_layer: Node2D = null
 var portal_label_layer: Node2D = null
@@ -37,6 +38,7 @@ var _particles: Array[Dictionary] = []
 var _atmo_t: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _nearest_id: String = ""
+var _nearest_pos: Vector2 = Vector2(-999.0, -999.0)
 var _last_player_pos: Vector2 = Vector2(-999.0, -999.0)
 var _built: bool = false
 
@@ -72,6 +74,12 @@ func build_area() -> void:
 	portal_floor_layer.z_index = -3
 	portal_floor_layer.draw.connect(_draw_portal_mats)
 	add_child(portal_floor_layer)
+
+	_interact_glow_layer = Node2D.new()
+	_interact_glow_layer.name = "InteractGlowLayer"
+	_interact_glow_layer.z_index = -2
+	_interact_glow_layer.draw.connect(_draw_nearest_interact_glow)
+	add_child(_interact_glow_layer)
 
 	y_sort_layer = Node2D.new()
 	y_sort_layer.name = "YSortLayer"
@@ -424,12 +432,15 @@ func update_player_proximity(player_pos: Vector2, allow_triggers: bool, allow_po
 			best = item
 
 	var new_nearest: String = str(best.get("id", ""))
+	_nearest_pos = (best["pos"] as Vector2) if not best.is_empty() else Vector2(-999.0, -999.0)
 	if new_nearest != _nearest_id:
 		_nearest_id = new_nearest
 		for item: Dictionary in interactables:
 			var act: PrologueMapActor = item.get("actor", null) as PrologueMapActor
 			if act != null and is_instance_valid(act):
 				act.set_highlighted(str(item["id"]) == _nearest_id and bool(item["active"]))
+		if _interact_glow_layer != null:
+			_interact_glow_layer.queue_redraw()
 	return best
 
 
@@ -528,6 +539,25 @@ func _process(delta: float) -> void:
 			portal_floor_layer.queue_redraw()
 		if portal_label_layer != null:
 			portal_label_layer.queue_redraw()
+	if _nearest_id != "" and _interact_glow_layer != null:
+		_interact_glow_layer.queue_redraw()
+
+
+func _draw_nearest_interact_glow() -> void:
+	if _interact_glow_layer == null or _nearest_id == "" or _nearest_pos.x < 0.0:
+		return
+	var breath: float = 0.55 + 0.45 * sin(_atmo_t * 4.2)
+	var rad: float = 44.0 + 7.0 * breath
+	if _light_tex != null:
+		var r_rect: Rect2 = Rect2(_nearest_pos - Vector2(rad, rad * 0.54), Vector2(rad * 2.0, rad * 1.08))
+		_interact_glow_layer.draw_texture_rect(_light_tex, r_rect, false, Color(1.0, 0.84, 0.44, 0.24 + 0.16 * breath))
+	var ring: PackedVector2Array = PackedVector2Array()
+	var rx: float = 34.0 + 4.0 * breath
+	var ry: float = rx * 0.48
+	for i: int in range(29):
+		var a: float = float(i) * TAU / 28.0
+		ring.append(_nearest_pos + Vector2(cos(a) * rx, sin(a) * ry))
+	_interact_glow_layer.draw_polyline(ring, Color(1.0, 0.86, 0.48, 0.45 + 0.35 * breath), 2.0, true)
 
 
 func _dir_vec(d: String) -> Vector2:

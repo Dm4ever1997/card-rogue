@@ -40,10 +40,15 @@ func _build_ui() -> void:
 
 	var hdr: HBoxContainer = HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 6)
+	hdr.mouse_filter = Control.MOUSE_FILTER_STOP
+	hdr.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	hdr.tooltip_text = "点击或按 M 打开夜城全地图总览"
+	hdr.gui_input.connect(_on_canvas_gui_input)
 	vb.add_child(hdr)
 
 	_title_lbl = Label.new()
 	_title_lbl.text = "9F · 管廊"
+	_title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_title_lbl.clip_text = true
 	_title_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
@@ -53,6 +58,7 @@ func _build_ui() -> void:
 
 	var m_hint: Label = Label.new()
 	m_hint.text = "[M]"
+	m_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	m_hint.add_theme_font_size_override("font_size", 11)
 	m_hint.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
 	hdr.add_child(m_hint)
@@ -72,6 +78,7 @@ func _build_ui() -> void:
 	_canvas.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_canvas.mouse_filter = Control.MOUSE_FILTER_STOP
+	_canvas.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_canvas.tooltip_text = "点击或按 M 打开夜城全地图总览"
 	_canvas.draw.connect(_draw_minimap)

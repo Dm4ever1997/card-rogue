@@ -167,6 +167,7 @@ func _build_ui_layers() -> void:
 	world_map.name = "WorldMapOverlay"
 	world_map.z_index = Z_WORLD_MAP
 	world_map.closed.connect(_on_modal_closed)
+	world_map.fast_travel_requested.connect(_on_world_map_fast_travel)
 	ui_layer.add_child(world_map)
 
 	clue_board = PrologueClueBoard.new()
@@ -418,7 +419,7 @@ func _enter_gameplay_area(area_id: String, sp_id: String = "", pos_override: Vec
 	# Spawn Hero 417 inside Area's YSortLayer + strictly clamped Camera2D
 	player = ProloguePlayerController.new()
 	player.name = "Hero417"
-	player.step_tick.connect(func() -> void: audio.play_sfx("footstep", -14.0))
+	player.step_tick.connect(func() -> void: audio.play_sfx("footstep", -15.0))
 	area_inst.y_sort_layer.add_child(player)
 	player.teleport_to(spawn_pos, "right")
 
@@ -986,9 +987,32 @@ func _on_hud_world_map_requested() -> void:
 	audio.play_sfx("ui_click", -10.0)
 	p_state.set_busy(true)
 	var obj_pos: Vector2 = current_area.get_active_objective_target(p_state) if current_area != null else Vector2(-1.0, -1.0)
-	world_map.open_map(p_state, p_data, _compute_objective_text(), obj_pos)
+	world_map.open_map(p_state, p_data, _compute_objective_text(), obj_pos, false)
 	if hud != null:
 		hud.set_explore_controls_visible(false)
+
+
+func _get_fast_travel_spawn(area_id: String) -> String:
+	if area_id == "p3_bridge" and p_state != null and p_state.is_flag_true("p3_bridge_crossed"):
+		return "after_bridge"
+	if area_id == "p5_dock":
+		return "from_p4"
+	if p_data != null:
+		return str(p_data.get_area(area_id).get("default_spawn", "start"))
+	return "start"
+
+
+func _on_world_map_fast_travel(target_area: String) -> void:
+	if _in_battle or _is_transitioning or p_state == null or world_map == null:
+		return
+	if not world_map.can_fast_travel_to(target_area):
+		return
+	world_map.close_map()
+	var sp_id: String = _get_fast_travel_spawn(target_area)
+	await _transition_to_area_smooth(target_area, sp_id)
+	if is_inside_tree() and hud != null and p_data != null:
+		var adef: Dictionary = p_data.get_area(target_area)
+		hud.show_toast("已快速传送至 %s · %s" % [str(adef.get("floor", "")), str(adef.get("name", target_area))], 2.6)
 
 
 func _on_hud_clue_board_requested() -> void:

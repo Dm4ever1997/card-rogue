@@ -2,6 +2,7 @@ class_name PrologueWorldMapOverlay
 extends Control
 
 signal closed
+signal fast_travel_requested(area_id: String)
 
 # Strictly follows 00-overview.png vertical Night City tower architecture:
 # Top:    5F 发射台 -> [P6 发射台]
@@ -40,6 +41,7 @@ var _objective_world_pos: Vector2 = Vector2(-1.0, -1.0)
 var _selected_area_id: String = "p1_pipe"
 var _hovered_area_id: String = ""
 var _card_rects: Dictionary[String, Rect2] = {}
+var _travel_locked: bool = false
 var _t: float = 0.0
 
 var _map_canvas: Control = null
@@ -47,6 +49,7 @@ var _cur_obj_lbl: Label = null
 var _inspect_title_lbl: Label = null
 var _inspect_scroll: ScrollContainer = null
 var _inspect_body_lbl: Label = null
+var _travel_btn: Button = null
 var _summary_lbl: Label = null
 var _close_btn: Button = null
 
@@ -96,7 +99,7 @@ func _build_ui() -> void:
 	title_vb.add_child(title_lbl)
 
 	var sub_lbl: Label = Label.new()
-	sub_lbl.text = "第九层 → 第八层 → 第七层 → 第五层 · 已解锁通道支持自由双向物理往返（点击或悬停区块查看详情）"
+	sub_lbl.text = "第九层 → 第八层 → 第七层 → 第五层 · 已解锁区域支持双向物理往返与点选快速传送"
 	sub_lbl.add_theme_font_size_override("font_size", 12)
 	sub_lbl.add_theme_color_override("font_color", PrologueTheme.COL_MUTED)
 	title_vb.add_child(sub_lbl)
@@ -189,6 +192,16 @@ func _build_ui() -> void:
 	_inspect_body_lbl.add_theme_color_override("font_color", PrologueTheme.COL_TEXT)
 	_inspect_scroll.add_child(_inspect_body_lbl)
 
+	_travel_btn = Button.new()
+	_travel_btn.name = "FastTravelButton"
+	_travel_btn.text = "前往此区域"
+	_travel_btn.custom_minimum_size = Vector2(0.0, 36.0)
+	_travel_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_travel_btn.clip_text = true
+	PrologueTheme.style_primary_button(_travel_btn)
+	_travel_btn.pressed.connect(func() -> void: request_fast_travel_selected())
+	ins_vb.add_child(_travel_btn)
+
 	# Card 3: Prologue Overview Checklist & Legend (inspired by 00-overview.png sidebar)
 	var sum_panel: PanelContainer = PanelContainer.new()
 	sum_panel.add_theme_stylebox_override("panel", PrologueTheme.make_panel(Color(0.050, 0.082, 0.142, 0.96), PrologueTheme.COL_GOLD_DIM, 1, 8, 12, 10))
@@ -244,11 +257,12 @@ func _build_ui() -> void:
 		leg_grid.add_child(lhb)
 
 
-func open_map(p_state: PrologueStateManager, p_data: PrologueData, objective_text: String, objective_world_pos: Vector2 = Vector2(-1.0, -1.0)) -> void:
+func open_map(p_state: PrologueStateManager, p_data: PrologueData, objective_text: String, objective_world_pos: Vector2 = Vector2(-1.0, -1.0), travel_locked: bool = false) -> void:
 	_state = p_state
 	_data = p_data
 	_objective_text = objective_text
 	_objective_world_pos = objective_world_pos
+	_travel_locked = travel_locked
 	_selected_area_id = p_state.current_area if p_state != null else "p1_pipe"
 	_hovered_area_id = ""
 	refresh_view()
@@ -295,6 +309,63 @@ func select_area(area_id: String) -> void:
 		_refresh_inspector()
 		if _map_canvas != null:
 			_map_canvas.queue_redraw()
+
+
+func is_area_unlocked(area_id: String) -> bool:
+	if _state == null or not AREA_META.has(area_id):
+		return false
+	if _state.current_area == area_id:
+		return true
+	match area_id:
+		"p1_pipe":
+			return true
+		"p2_homes":
+			return _state.is_flag_true("p1_box_opened")
+		"p3_bridge":
+			return _state.is_battle_won("B01") or _state.is_flag_true("p2_battle1_won")
+		"p4_market":
+			return _state.is_flag_true("p3_bridge_crossed")
+		"p5_dock":
+			return _state.is_flag_true("p4_lift_powered")
+		"p6_launch":
+			return _state.is_battle_won("B03") or _state.is_flag_true("p5_battle3_won")
+	return false
+
+
+func get_area_unlock_hint(area_id: String) -> String:
+	match area_id:
+		"p2_homes":
+			return "修补3漏点并开启312分线箱"
+		"p3_bridge":
+			return "击败凡恩核对组(B01)"
+		"p4_market":
+			return "在断桥与418会合"
+		"p5_dock":
+			return "完成配电箱接线通电"
+		"p6_launch":
+			return "解锁旧终端(417)并击败B03"
+	return "尚未解锁"
+
+
+func can_fast_travel_to(area_id: String) -> bool:
+	if _state == null or _travel_locked or not AREA_META.has(area_id):
+		return false
+	if _state.current_area == area_id:
+		return false
+	if _state.current_area == "p6_launch" and _state.is_flag_true("p6_boss_won"):
+		return false
+	return is_area_unlocked(area_id)
+
+
+func get_travel_button() -> Button:
+	return _travel_btn
+
+
+func request_fast_travel_selected() -> bool:
+	if not can_fast_travel_to(_selected_area_id):
+		return false
+	fast_travel_requested.emit(_selected_area_id)
+	return true
 
 
 func refresh_view() -> void:
@@ -373,7 +444,30 @@ func _refresh_inspector() -> void:
 		lines.append("\n物理出入口：\n  " + "\n  ".join(exits_lines))
 
 	_inspect_body_lbl.text = "\n".join(lines)
+	_refresh_travel_button()
 	_sync_inspector_scrollbar.call_deferred()
+
+
+func _refresh_travel_button() -> void:
+	if _travel_btn == null or _state == null:
+		return
+	var target_id: String = _selected_area_id if AREA_META.has(_selected_area_id) else _state.current_area
+	var meta: Dictionary = AREA_META[target_id] as Dictionary
+	if _travel_locked:
+		_travel_btn.disabled = true
+		_travel_btn.text = "当前剧情锁定 · 无法传送"
+	elif target_id == _state.current_area:
+		_travel_btn.disabled = true
+		_travel_btn.text = "前往此区域（当前所在）"
+	elif _state.current_area == "p6_launch" and _state.is_flag_true("p6_boss_won"):
+		_travel_btn.disabled = true
+		_travel_btn.text = "起飞在即 · 无法离开"
+	elif not is_area_unlocked(target_id):
+		_travel_btn.disabled = true
+		_travel_btn.text = "未解锁：%s" % get_area_unlock_hint(target_id)
+	else:
+		_travel_btn.disabled = false
+		_travel_btn.text = "前往此区域（%s %s）" % [str(meta["code"]), str(meta["name"])]
 
 
 func _sync_inspector_scrollbar() -> void:

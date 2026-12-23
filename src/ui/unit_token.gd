@@ -71,6 +71,7 @@ var hud_hidden: bool = true
 var _occlusion_alpha: float = 1.0
 var _fade_tween: Tween = null
 var _acting_highlight: bool = false
+var _hover_highlight: bool = false
 
 
 static func _get_shared_mesh() -> ArrayMesh:
@@ -173,6 +174,21 @@ func get_occlusion_alpha() -> float:
 func set_acting_highlight(active: bool) -> void:
 	_acting_highlight = active
 	queue_redraw()
+
+
+func set_hover_highlight(active: bool) -> void:
+	if _hover_highlight == active:
+		return
+	_hover_highlight = active
+	if _sprite_mat != null:
+		_sprite_mat.set_shader_parameter("hover_amount", 1.0 if active else 0.0)
+	if not active:
+		offset_transform_scale = Vector2.ONE
+	queue_redraw()
+
+
+func is_hover_highlighted() -> bool:
+	return _hover_highlight
 
 
 func set_shield_preview(new_shield: int) -> void:
@@ -695,7 +711,7 @@ func play_hit_react(heavy: bool = false, flash_col: Color = Color(1.65, 1.52, 1.
 	_react_tween.tween_property(self, "offset_transform_position", Vector2(kb_px, -3.0 if heavy else 0.0), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_react_tween.chain().tween_property(self, "offset_transform_position", Vector2.ZERO, 0.22 if heavy else 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_react_tween.tween_callback(func() -> void:
-		if not _acting_highlight and z_index != 9:
+		if not _acting_highlight:
 			z_index = base_z_index
 	)
 	_react_tween.tween_method(func(v: float) -> void:
@@ -886,7 +902,7 @@ func play_lunge(dir_x: float, vfx: VfxLayer = null) -> void:
 		_push_shader_action()
 	, dir_x * 0.95, 0.0, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	_lunge_tween.chain().tween_callback(func() -> void:
-		if not _acting_highlight and z_index != 9:
+		if not _acting_highlight:
 			z_index = base_z_index
 	)
 
@@ -982,6 +998,11 @@ func _process(delta: float) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	_anim_t += delta
+	if _hover_highlight and not _dying:
+		var hs: float = 1.022 + 0.014 * sin(_anim_t * 4.8 + _anim_phase)
+		offset_transform_scale = Vector2(hs, hs)
+	elif offset_transform_scale != Vector2.ONE:
+		offset_transform_scale = offset_transform_scale.lerp(Vector2.ONE, minf(1.0, delta * 14.0))
 	if _intent_crest != null and _intent_crest.visible:
 		_intent_crest.position.y = maxf(0.0, _mesh_view.position.y - 24.0) + sin(_anim_t * 3.4 + _anim_phase) * 2.5
 	if _rng.randf() < delta * 12.0:
@@ -1172,6 +1193,16 @@ func _draw() -> void:
 		draw_circle(Vector2.ZERO, ar, Color(1.0, 0.42, 0.18, 0.16))
 		draw_arc(Vector2.ZERO, ar, 0.0, TAU, 40, Color(1.75, 0.85, 0.28, 0.94), 3.4, true)
 		draw_arc(Vector2.ZERO, ar * 0.82, _anim_t * 2.4, _anim_t * 2.4 + PI * 1.4, 28, Color(1.85, 0.34, 0.24, 0.86), 2.4, true)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 6. Hover selection golden focus halo (strictly preserves z_index = 5 + row!)
+	if _hover_highlight and not _dying:
+		var hp_p: float = 0.78 + 0.22 * sin(_anim_t * 5.2 + _anim_phase)
+		var hr: float = foot_r * 1.36 + sin(_anim_t * 4.8) * 2.2
+		draw_set_transform(Vector2(cx, foot_y - 1.0), 0.0, Vector2(1.0, 0.27))
+		draw_circle(Vector2.ZERO, hr, Color(1.0, 0.82, 0.36, 0.14 * hp_p))
+		draw_arc(Vector2.ZERO, hr, 0.0, TAU, 36, Color(1.68, 1.32, 0.48, 0.92 * hp_p), 2.8, true)
+		draw_arc(Vector2.ZERO, hr * 0.82, -_anim_t * 1.8, -_anim_t * 1.8 + PI * 1.35, 24, Color(1.95, 1.66, 0.84, 0.80 * hp_p), 1.8, true)
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

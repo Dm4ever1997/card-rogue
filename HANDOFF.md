@@ -1,6 +1,6 @@
 # 《逆熵-候鸟》跨 Agent 开箱即用交接文档（HANDOFF）
 
-> **最后更新**：2026-12-24（Wave 4 终轮商业质感精修完成）  
+> **最后更新**：2026-12-24（Wave 5 终版收口、探索手感升级、双难度 100 场模拟与全仓归档审计完成）  
 > **适用对象**：任何即将接手开发、审阅、打包、数值调优或内容扩展的 AI Agent 与协作者。**通读本文件即可立即上手，无需翻找历史对话记录。**
 
 ---
@@ -40,7 +40,11 @@
     3. `3defd3a` — 实机 GPU 视觉巡检精修（417/418 抠图、平滑径向光照、字体与 UI 边界）。
     4. `449e503` — Wave 1B 全盘一致性审计（418=17 岁对齐）、P1↔P6 双向物理互联、实时小地图 + `M` 全地图总览、初步去 `Card Rogue` 化。
     5. `51777f7` — Wave 2：集成品牌 Logo / `app_icon.icns` / 标题纹章、3 轨《逆熵》原版 BGM（`main_bgm.ogg` / `planet_ambient.ogg` / `intro_bgm.wav`）、27 枚 Mipmap 商业战斗与地图图标、重做 2D 三元素战斗特效与 6×3 无色环地面视觉、清零英文状态键泄漏与悬停提示框微裁、新增 `battle_vfx_showcase` 预设、归档规格配图与本交接文档。
-    6. **Wave 3–4（当前最新）** — 基于 `macmini` 实机 Metal GPU 12 画面验收完成终轮商业质感精修（6 P1 + 7 P2 + 5 商业升级）：玩家多状态自动换行圆角胶囊（0 右裁切）、同帧多段护盾漂浮字 `28px` Y 轴错峰防叠字、过载条 `>=55%` 高对比深底胶囊、手牌基线上移 `12px` 与 `VfxLayer(24) < FannedHand(30)` Z-Index 单调序、单位深度锁定 `5+row` 与格内 `危 XXX`（右上）/ 地形标（左下）彻底分隅、敌方血条高对比加粗描边 + 小图标深底背板、选牌瞄准线精准锚定选中牌顶中心、火格丝带火焰与重力光束两端羽化、P1 径向蒸汽避让标记、P3 暖铜冷青锚钩盘绳地贴与 P3/P4 芯片缩放、P4 电梯铭牌避让双下箭头、合并顶部冗余绿血条、对话聚焦隐去重复小方头像并压暗顶部 HUD、设置页实时 `%` 与快捷键条、世界地图自动隐滚动条、全仓「战术演练」去 Demo 腔、标题页黄铜铆钉工业框、敌方悬停框智能锚定上方大门背景区，以及原创透明底 `assets/prologue/props/k7_liftoff.png`（`512×384`）K-7 升空动态尾焰结局原画。
+    6. `17e2d72` — Wave 3–4：基于 `macmini` 实机 Metal GPU 12 画面验收完成商业质感精修（6 P1 + 7 P2 + 5 商业升级）：玩家多状态自动换行圆角胶囊（0 右裁切）、同帧多段护盾漂浮字 `28px` Y 轴错峰防叠字、过载条 `>=55%` 高对比深底胶囊、手牌基线上移 `12px` 与 `VfxLayer(24) < FannedHand(30)` Z-Index 单调序、单位深度锁定 `5+row` 与格内 `危 XXX`（右上）/ 地形标（左下）彻底分隅、敌方血条高对比加粗描边 + 小图标深底背板、选牌瞄准线精准锚定选中牌顶中心、火格丝带火焰与重力光束两端羽化、P1 径向蒸汽避让标记、P3 暖铜冷青锚钩盘绳地贴与 P3/P4 芯片缩放、P4 电梯铭牌避让双下箭头、合并顶部冗余绿血条、对话聚焦隐去重复小方头像并压暗顶部 HUD、设置页实时 `%` 与快捷键条、世界地图自动隐滚动条、全仓「战术演练」去 Demo 腔、标题页黄铜铆钉工业框、敌方悬停框智能锚定上方大门背景区，以及原创透明底 `assets/prologue/props/k7_liftoff.png`（`512×384`）K-7 升空动态尾焰结局原画。
+    7. **Wave 5（当前最新）** — 清零最后 3 处视觉收口微瑕 + 探索/战斗高价值体验升级 + 双难度 100 场模拟与序章 6 战验证：
+       - **视觉收口清零**：顶栏生存目标槽放宽至 `156px` 且关闭 `clip_text`（`生存目标：第 1~10 / 10 回合` 0 截断）；悬停中排 Boss 严格保持 `z_index = 5 + row` 绝不盖住前排炮台，改以高亮金边描边 + 柔和轮廓发光 + 轻微缩放呼吸 + 前排 32% 淡化呈现聚焦；标题页「序章 · 断光」铭牌左右内边距各 `+14px`（32px）宽敞框住首尾汉字。
+       - **探索便利性与手感升级**：`M` 全地图右侧详情面板新增「前往此区域」一键 `0.25s` 淡入淡出快速传送并自动存档（未解锁区域置灰显示条件、P6 决战后锁定离开，保留全双向物理门洞/电梯）；点击右上角小地图画布或标题栏直达全地图；新增主角行走足尘微粒、`±6%` 脚步音高微变、就近 `[E]` 交互物体暖金呼吸柔光、以及可选鼠标左键按住寻向行走（自动避让 UI/模态/对话且 `WASD`/方向键完全优先）。
+       - **「战术演练」双难度切换与模拟验证**：战术演练面板新增「标准模式（100%/100%）」与「逆熵高压（+35% 敌血 / +25% 敌攻）」切换器；`sim_runner.gd` 新增可选 `--hp-mult`、`--dmg-mult` 与 `--prologue` 验证参数（默认数值零改动）。
 
 ---
 
@@ -92,7 +96,7 @@ card-rogue-prologue/
 | `PrologueBattleBridge` | `src/prologue/battle/prologue_battle_bridge.gd` | 将序章持久牌组、模块、自定义战斗背景与生存目标注入 `BattleScreen`；信号：`battle_started`、`battle_finished(battle_id, outcome, final_state)`、`return_to_menu_requested` |
 | `PrologueAudio` | `src/prologue/audio/prologue_audio.gd` | 三总线（`PrologueBgm` / `PrologueAmb` / `PrologueSfx`）+ 3 轨原版 BGM 0.8–1.2s 淡入淡出；无头校验接口：`get_bgm_track_info()` |
 | `PrologueMinimapWidget` | `src/prologue/ui/minimap_widget.gd` | 右上角实时缩略小地图（真实可行走多边形轮廓 + 8 枚地图图标 + 折叠按钮）；信号：`world_map_requested` |
-| `PrologueWorldMapOverlay` | `src/prologue/ui/world_map_overlay.gd` | 按 `M` 呼出夜城 5F→9F 垂直路线总览、双向物理通道状态与区域线索/战斗详情；信号：`closed` |
+| `PrologueWorldMapOverlay` | `src/prologue/ui/world_map_overlay.gd` | 按 `M` 呼出夜城 5F→9F 垂直路线总览、双向物理通道状态、区域线索/战斗详情与已解锁区域一键快速传送；信号：`closed`、`fast_travel_requested(area_id)` |
 | `BattleScreen` / `BattleStage` / `VfxLayer` | `src/ui/` | 2D 6×3 透视战场（`BG_GRID` 逐图地平线标定）、三元素差异化特效、六边形护盾涟漪/破盾晶格、无色环地面特效与中文状态栏 |
 
 ### 3.2 `CARD_ROGUE_PROLOGUE_STAGE` 全量预设取值表（零侵入跳转钩子）
@@ -118,12 +122,36 @@ card-rogue-prologue/
 
 - **美术与品牌资产**：64 项序章地图/角色/道具/战斗背景（含 Wave 4 原创 `k7_liftoff.png` 512×384 升空透明原画）+ 3 项品牌资产（`logo_emblem.png`、`app_icon.png`/`.icns`、`title_banner_ornament.png`）+ 27 枚 `128×128` Mipmap 商业战斗/地图图标（3 元素 + 5 意图 + 11 状态/资源/地块 + 8 地图标记），全部经 0 溢边质检。
 - **原版音乐与音频架构**：无损还原《逆熵》试玩版原版 3 轨 BGM（`main_bgm.ogg` 240s / `planet_ambient.ogg` 20s / `intro_bgm.wav` 32s），与探索/战斗/标题/结尾四态联动并无缝淡入淡出。
-- **玩法闭环**：P1↔P6 全双向物理通道（含 P3 断桥过桥后防软锁折返）、实时小地图与 `M` 全地图、4 必打 + 2 可选 2D 战斗、重做三元素 VFX & 无色环地面特效、0 英文 `snake_case` 状态键泄漏、悬停提示框 `+16px` 底部留白防裁切。
-- **自动化验证基线**：
-  - **13 套无头测试**：全部 `0 failed` / `0 SCRIPT ERROR` / `0 leaks`；
-  - **全仓 `.gd` 36 项严格 `--check-only`**：0 Error / 0 Warning；
-  - **`check_godot_project.py` 资源/路径完整性检查**：0 Error / 0 Warning；
-  - **100 场无头平衡模拟（`--trials=100`）**：0 崩溃（详见每次提交日志与 Wave 2 交付报告）。
+- **玩法闭环**：P1↔P6 全双向物理通道（含 P3 断桥过桥后防软锁折返）+ `M` 全地图已解锁区域一键快速传送、点击小地图直达全图、鼠标左键按住寻向行走（`WASD`/方向键优先）与足尘/交互柔光反馈、4 必打 + 2 可选 2D 战斗、「战术演练」标准/逆熵高压双难度切换、重做三元素 VFX & 无色环地面特效、0 英文 `snake_case` 状态键泄漏、悬停中排 Boss 严守 `z_index = 5 + row` 与顶栏生存目标 0 截断。
+- **自动化验证基线（Wave 5 终版）**：
+  - **13 套无头测试**：累计 **1,800 passed, 0 failed**（0 `SCRIPT ERROR` / 0 内存泄漏），含 `test_data_loader`(122)、`test_battle_core`(198)、`test_ui_layout`(229)、`test_prologue_data`(249)、`test_prologue_state`(77)、`test_prologue_clues`(54)、`test_prologue_events`(80)、`test_prologue_battle_goal`(56)、`test_prologue_bridge`(98)、`test_prologue_scenes_and_ui`(222)、`test_prologue_e2e_flow`(63)、`test_prologue_worldmap_and_portals`(213)、`test_prologue_vfx_bgm_brand`(139)；
+  - **全仓 `.gd` 严格静态编译与警告检查**：`0` Error / `0` Warning（检查完毕自动清理临时 `override.cfg`）；
+  - **`check_godot_project.py` 资源/路径完整性检查**：`0 errors, 0 warnings`（346 files checked）；
+  - **双档 100 场无头平衡模拟 + 序章 6 战验证**：全部 `0` 崩溃 / `0` 牌区不变量异常，详细统计见 §4.1。
+
+### 4.1 双档 100 场无头平衡模拟与序章 6 战验证统计（Wave 5）
+
+| 模拟档位 / 分组 | 场次 | 胜率 | 过关平均剩血 | 过关平均剩熵 | 平均回合数 | 崩溃 / 异常 |
+|---|---:|---:|---:|---:|---:|---:|
+| **标准模式（100% HP / 100% DMG）· ALL** | 100 | **98.0%** | 83.5% | 1.87 | 5.70 | 0 |
+| └ 标准 · Bucket A（区域 1 初始牌组） | 64 | 100.0% | 88.5% | 1.84 | 4.61 | 0 |
+| └ 标准 · Bucket B（区域 2–3 成型 Boss） | 36 | 94.4% | 74.0% | 1.91 | 7.76 | 0 |
+| └ 标准 · Zone 3 Boss 仲裁者 | 12 | 83.3% | 65.8% | 1.50 | 8.90 | 0 |
+| **逆熵高压（+35% 敌血 / +25% 敌攻）· ALL** | 100 | **95.0%** | 73.6% | 1.72 | 6.75 | 0 |
+| └ 高压 · Bucket A（区域 1 初始牌组） | 64 | 96.9% | 85.9% | 2.02 | 5.24 | 0 |
+| └ 高压 · Bucket B（区域 2–3 成型 Boss） | 36 | 91.7% | 50.5% | 1.15 | 9.58 | 0 |
+| └ 高压 · Zone 3 Boss 仲裁者 | 12 | 83.3% | 46.2% | 0.90 | 11.50 | 0 |
+
+**序章《断光》全 6 战无头 Bot 驱动验证（固定种子 + 20 变种子 = 126 场，0 崩溃）**：
+
+| 战斗 ID | 名称 | 胜利目标 | 固定种子 | 固定种子结果 / 回合 / 剩血 | 20 场变种子胜率 / 均回合 / 均剩血 |
+|---|---|---|---:|---|---|
+| `B01` | 治安队核对组 | 歼灭全敌 | `39801` | 胜 / 2T / 93.8% | 100.0% / 2.80T / 92.8% |
+| `B02` | 黑市地头蛇 | 歼灭全敌 | `39802` | 胜 / 3T / 83.8% | 100.0% / 3.25T / 96.2% |
+| `O01` | 失控搬运机（可选） | 歼灭全敌 | `39811` | 胜 / 2T / 96.9% | 100.0% / 2.15T / 95.7% |
+| `B03` | 船坞守卫机 | 歼灭全敌 | `39803` | 胜 / 4T / 90.8% | 100.0% / 4.80T / 86.8% |
+| `O02` | 废弃巡逻机（可选） | 歼灭全敌 | `39812` | 胜 / 3T / 100.0% | 100.0% / 2.50T / 99.0% |
+| `B04` | 凡恩清道机群 | 生存 8 回合 | `39804` | 胜 / 8T / 87.7% | 100.0% / 8.00T / 78.0% |
 
 ---
 
@@ -164,8 +192,10 @@ done
 # 4. 校验场景、资源路径与 UID 完整性
 python3 "/Users/lee/.orca/bots/card-rogue-dev/.agents/skills/godot-nodes-scenes/scripts/check_godot_project.py" "$PROJ"
 
-# 5. 运行 100 场无头战斗平衡模拟
+# 5. 运行双档 100 场无头战斗平衡模拟与序章 6 战验证
 "$GODOT" --headless --path "$PROJ" --script res://src/sim/sim_runner.gd -- --trials=100
+"$GODOT" --headless --path "$PROJ" --script res://src/sim/sim_runner.gd -- --trials=100 --hp-mult=135 --dmg-mult=125
+"$GODOT" --headless --path "$PROJ" --script res://src/sim/sim_runner.gd -- --prologue --trials=20
 
 # 6. 生成 macOS .icns（修改 app_icon.png 后重生成）
 ICONSET=$(mktemp -d)/app_icon.iconset && mkdir -p "$ICONSET"

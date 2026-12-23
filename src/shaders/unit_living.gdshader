@@ -18,6 +18,7 @@ uniform float overdrive_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float shield_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float shield_hit_pulse : hint_range(0.0, 1.0) = 0.0;
 uniform float dissolve_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float hover_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 element_color : source_color = vec4(0.41, 0.71, 0.91, 1.0);
 uniform vec4 zone_rim_color : source_color = vec4(1.0, 0.72, 0.36, 1.0);
 uniform float zone_rim_dir = 1.0; // -1 left, +1 right
@@ -209,6 +210,14 @@ void fragment() {
 				float band = 0.5 + 0.5 * sin(uv.y * 44.0 - TIME * 16.0);
 				col += vec3(0.55, 1.38, 1.95) * shield_hit_pulse * (0.35 + 0.45 * band + 0.35 * full_edge);
 			}
+		}
+
+		// Crisp golden hover outline & soft luminous contour (keeps strict z_index = 5 + row!)
+		if (hover_amount > 0.01) {
+			float hv_pulse = 0.80 + 0.20 * sin(TIME * 5.2 + anim_phase);
+			vec3 hv_gold = vec3(1.68, 1.32, 0.52);
+			col += hv_gold * full_edge * hover_amount * 0.88 * hv_pulse;
+			col += vec3(0.16, 0.12, 0.05) * hover_amount * hv_pulse;
 		}
 
 		// Luminance-preserving commercial impact hit flash (keeps linework & armor shading readable!)

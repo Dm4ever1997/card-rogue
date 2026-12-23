@@ -223,7 +223,13 @@ func _marker_color() -> Color:
 
 
 func _draw() -> void:
-	# 1. Soft ground shadow
+	# 1. Soft ground shadow + warm-gold breathing proximity halo when highlighted ([E] range)
+	if highlighted:
+		var h_tex: GradientTexture2D = _get_steam_tex()
+		var h_p: float = 0.60 + 0.40 * sin(_t * 4.2)
+		var h_rx: float = maxf(32.0, _shadow_rx * 1.65) + 4.0 * h_p
+		if h_tex != null:
+			draw_texture_rect(h_tex, Rect2(Vector2(-h_rx, -h_rx * 0.52), Vector2(h_rx * 2.0, h_rx * 1.04)), false, Color(1.0, 0.84, 0.44, 0.26 + 0.16 * h_p))
 	if _shadow_rx > 1.0:
 		var pts: PackedVector2Array = PackedVector2Array()
 		for i: int in range(20):

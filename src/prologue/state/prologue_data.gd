@@ -144,7 +144,7 @@ static func validate_bundle(bundle: Dictionary, gd: GameData) -> Array[String]:
 		errors.append("events.anchors must be non-empty")
 	_collect_unique_ids(anchor_list, "events.anchors", anchor_ids, errors)
 
-	# 2. Validate config.json against Card Rogue data
+	# 2. Validate config.json against core battle data
 	var start_area: String = str(cfg.get("start_area", ""))
 	if not area_ids.has(start_area):
 		errors.append("config.start_area unknown area: %s" % start_area)

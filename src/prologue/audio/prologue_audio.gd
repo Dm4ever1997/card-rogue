@@ -388,7 +388,8 @@ func play_sfx(sfx_name: String, volume_db: float = -8.0, pitch_mult: float = 1.0
 	chosen.bus = BUS_PROLOGUE_SFX
 	chosen.stream = wav
 	chosen.volume_db = volume_db
-	chosen.pitch_scale = clampf(pitch_mult * _rng.randf_range(0.96, 1.04), 0.5, 2.0)
+	var jitter_span: float = 0.06 if sfx_name == "footstep" else 0.04
+	chosen.pitch_scale = clampf(pitch_mult * _rng.randf_range(1.0 - jitter_span, 1.0 + jitter_span), 0.5, 2.0)
 	chosen.play()
 
 

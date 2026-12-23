@@ -3,6 +3,10 @@ extends SceneTree
 ##   godot --headless --path . --script res://src/sim/sim_runner.gd                  -> 28 cells x 50 = 1400 battles
 ##   godot --headless --path . --script res://src/sim/sim_runner.gd -- --trials=100  -> exactly 100 battles,
 ##     dealt round-robin over the same 28 cells (16 Zone-1 starter cells + 12 built-deck boss cells).
+##   Optional difficulty multipliers (default 100/100, never alters default data):
+##     --hp-mult=135 --dmg-mult=125
+##   Optional prologue 6-battle verification (B01..B04, O01..O02):
+##     --prologue [--trials=20]
 
 const RUNS_PER_BUCKET: int = 50
 const CORES: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
@@ -19,6 +23,11 @@ func _initialize() -> void:
 	var gd: GameData = loaded["data"] as GameData
 	var bot: StrategyBot = StrategyBot.new()
 
+	if _has_flag("--prologue"):
+		_run_prologue_battles(gd, bot)
+		quit(0)
+		return
+
 	var cells: Array[Dictionary] = []
 	for core_id: String in CORES:
 		for enc_id: String in Z1_ENCS:
@@ -28,10 +37,20 @@ func _initialize() -> void:
 		for enc_id: String in BUILT_ENCS:
 			cells.append({ "bucket": "B", "core": core_id, "enc": enc_id, "deck": cfg["deck"] as Array, "mods": cfg["modules"] as Array[String], "seed_base": 50000 })
 
-	var trials: int = _parse_trials()
+	var trials: int = _parse_int_arg("--trials=", 0)
+	var hp_mult: int = _parse_int_arg("--hp-mult=", 100)
+	var dmg_mult: int = _parse_int_arg("--dmg-mult=", 100)
+	var battle_opts: Dictionary = {}
+	if hp_mult != 100 or dmg_mult != 100:
+		battle_opts = {
+			"enemy_hp_mult_pct": hp_mult,
+			"boss_hp_mult_pct": hp_mult,
+			"enemy_dmg_mult_pct": dmg_mult,
+		}
 	if trials <= 0:
 		trials = cells.size() * RUNS_PER_BUCKET
-	print("=== 逆熵-候鸟 Headless Balance Simulator (total battles = %d over %d cells) ===" % [trials, cells.size()])
+	var diff_tag: String = "标准模式 (100% HP / 100% DMG)" if battle_opts.is_empty() else ("高压模式 (%d%% HP / %d%% DMG)" % [hp_mult, dmg_mult])
+	print("=== 逆熵-候鸟 Headless Balance Simulator [%s] (total battles = %d over %d cells) ===" % [diff_tag, trials, cells.size()])
 
 	var per_cell: Array[Dictionary] = []
 	for _c: int in range(cells.size()):
@@ -44,7 +63,7 @@ func _initialize() -> void:
 		var core_id: String = str(cell["core"])
 		var enc_id: String = str(cell["enc"])
 		var seed_val: int = int(cell["seed_base"]) + rep * 97 + core_id.hash() % 1000 + enc_id.hash() % 1000
-		var eng: BattleEngine = BattleEngine.create_battle(gd, enc_id, core_id, seed_val, cell["deck"] as Array, cell["mods"] as Array[String])
+		var eng: BattleEngine = BattleEngine.create_battle(gd, enc_id, core_id, seed_val, cell["deck"] as Array, cell["mods"] as Array[String], battle_opts)
 		if eng == null:
 			crashes += 1
 			continue
@@ -89,11 +108,106 @@ func _initialize() -> void:
 	quit(0)
 
 
-func _parse_trials() -> int:
+func _has_flag(flag: String) -> bool:
 	for a: String in OS.get_cmdline_user_args():
-		if a.begins_with("--trials="):
+		if a == flag:
+			return true
+	return false
+
+
+func _parse_int_arg(prefix: String, default_val: int) -> int:
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with(prefix):
 			return int(a.get_slice("=", 1))
-	return 0
+	return default_val
+
+
+func _run_prologue_battles(gd: GameData, bot: StrategyBot) -> void:
+	var pd_res: Dictionary = PrologueData.load_all("res://data/prologue", gd)
+	if not bool(pd_res.get("ok", false)):
+		push_error("PrologueData failed: %s" % str(pd_res.get("errors", [])))
+		return
+	var p_data: PrologueData = pd_res["data"] as PrologueData
+	var bridge: PrologueBattleBridge = PrologueBattleBridge.new()
+	var multi_trials: int = maxi(1, _parse_int_arg("--trials=", 20))
+	var battle_ids: Array[String] = ["B01", "B02", "O01", "B03", "O02", "B04"]
+	print("=== 逆熵-候鸟 序章《断光》6 场战斗无头验证 (固定种子 + %d 场变种子) ===" % multi_trials)
+	print("Battle | Name                 | Goal          | FixedSeed | FixedRes | FixedT | FixedHP% | MultiWin% | AvgT  | AvgHP% | Errs")
+	print("-------|----------------------|---------------|-----------|----------|--------|----------|-----------|-------|--------|-----")
+	var total_errs: int = 0
+	for bid: String in battle_ids:
+		var ps: PrologueStateManager = PrologueStateManager.new()
+		ps.set_prologue_data(p_data)
+		ps.new_game(398001)
+		# Advance realistic prologue progression deck/modules before each encounter
+		if bid in ["B02", "O01", "B03", "O02", "B04"]:
+			ps.record_battle_result("B01", "victory")
+		if bid in ["O01", "B03", "O02", "B04"]:
+			ps.record_battle_result("B02", "victory")
+		if bid in ["B03", "O02", "B04"]:
+			ps.claim_p5_upgrade()
+		if bid == "B04":
+			ps.record_battle_result("B03", "victory")
+			ps.claim_b04_pre_supply()
+		var bdef: Dictionary = p_data.get_battle(bid)
+		var req: Dictionary = bridge.build_battle_request(bid, ps, p_data)
+		var fixed_seed: int = int(req.get("seed", 39801))
+		var fixed_eng: BattleEngine = bridge.create_headless_engine(bid, ps, p_data, gd)
+		var b_errs: int = 0
+		if fixed_eng == null:
+			b_errs += 1
+			total_errs += 1
+			ps.free()
+			continue
+		bot.play_battle(fixed_eng)
+		if not fixed_eng.state.check_zone_invariant().is_empty():
+			b_errs += 1
+		var fixed_res: String = fixed_eng.state.result
+		var fixed_t: int = fixed_eng.state.turn
+		var fixed_hp_pct: float = (float(fixed_eng.state.player_hp) / float(maxi(1, fixed_eng.state.player_max_hp))) * 100.0
+		var goal_str: String = "生存%dT" % fixed_eng.state.goal_turns if fixed_eng.state.goal_type == "survive_turns" else "歼灭全敌"
+
+		var wins: int = 0
+		var sum_t: float = 0.0
+		var sum_hp: float = 0.0
+		var deck_arr: Array = req.get("deck_overrides", []) as Array
+		var mod_arr: Array[String] = []
+		for mv: Variant in (req.get("module_ids", []) as Array):
+			mod_arr.append(str(mv))
+		var bopts: Dictionary = req.get("battle_opts", {}) as Dictionary
+		for rep: int in range(multi_trials):
+			var eng2: BattleEngine = BattleEngine.create_battle(
+				gd,
+				str(req.get("encounter_id", "")),
+				str(req.get("core_id", "furnace")),
+				fixed_seed + rep * 97,
+				deck_arr,
+				mod_arr,
+				bopts
+			)
+			if eng2 == null:
+				b_errs += 1
+				continue
+			bot.play_battle(eng2)
+			if not eng2.state.check_zone_invariant().is_empty():
+				b_errs += 1
+			if eng2.state.result == "victory":
+				wins += 1
+				sum_t += float(eng2.state.turn)
+				sum_hp += (float(eng2.state.player_hp) / float(maxi(1, eng2.state.player_max_hp))) * 100.0
+		total_errs += b_errs
+		var wf: float = float(maxi(1, wins))
+		print("%-6s | %-20s | %-13s | %9d | %-8s | %6d | %7.1f%% | %8.1f%% | %5.2f | %5.1f%% | %4d" % [
+			bid, str(bdef.get("name", bid)).left(18), goal_str, fixed_seed,
+			fixed_res, fixed_t, fixed_hp_pct,
+			float(wins) / float(multi_trials) * 100.0,
+			sum_t / wf if wins > 0 else 0.0,
+			sum_hp / wf if wins > 0 else 0.0,
+			b_errs,
+		])
+		ps.free()
+	bridge.free()
+	print("Prologue 6-battle verification complete. total_errors=%d" % total_errs)
 
 
 func _new_acc() -> Dictionary:

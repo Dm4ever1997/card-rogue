@@ -278,6 +278,78 @@ func _run_all() -> void:
 	assert_eq(bs._tooltip_panel.visible, false, "tooltip hidden when result modal opens")
 	assert_eq(bs._card_preview.visible, false, "card preview hidden when result modal opens")
 
+	# W5 P1-A: Top bar survival goal label fits "生存目标: 第 8/8 回合" & "生存目标：第 8 / 8 回合" with 0 truncation
+	var surv_eng: BattleEngine = BattleEngine.create_battle(
+		bs.gd, "z1_riot_pair", "furnace", 888, [], [],
+		{ "objective": { "type": "survive_turns", "turns": 8 } }
+	)
+	bs.start_external_battle(surv_eng, { "run_mode": false, "external_result": true, "node_label": "发射台决战" })
+	bs.engine.state.turn = 8
+	bs.refresh_all(false)
+	await process_frame
+	await process_frame
+	var hud_font: Font = UiTheme.get_ui_font()
+	var req_w_compact: float = hud_font.get_string_size("生存目标: 第 8/8 回合", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	var req_w_full: float = hud_font.get_string_size("生存目标：第 8 / 8 回合", HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+	assert_eq(bs._meta_lbl.clip_text, false, "P1-A: top bar goal label has clip_text disabled")
+	assert_true(bs._meta_lbl.size.x >= req_w_compact, "P1-A: goal_label width (%.1f) >= '生存目标: 第 8/8 回合' (%.1f)" % [bs._meta_lbl.size.x, req_w_compact])
+	assert_true(bs._meta_lbl.size.x >= req_w_full, "P1-A: goal_label width (%.1f) >= '生存目标：第 8 / 8 回合' (%.1f)" % [bs._meta_lbl.size.x, req_w_full])
+	_check_bounds(bs, Vector2i(1280, 720), "survive_goal_hud")
+
+	# W5 P1-B: Hovering mid-row Boss NEVER raises z_index above front-row mortar
+	bs.start_new_battle("furnace", "z2_boss_smelter", 77, true, BattleScreen.DIFFICULTY_STANDARD)
+	await process_frame
+	var boss_tile: int = -1
+	var boss_uid: int = -1
+	for ae_b: Dictionary in bs.engine.state.get_alive_enemies():
+		if str(ae_b.get("enemy_id", "")).begins_with("boss_"):
+			ae_b["tile"] = 9 # force mid row (y=1, cols 3..4)
+			boss_tile = 9
+			boss_uid = int(ae_b.get("uid", -1))
+			break
+	# Ensure a front-row mortar stands in front of the mid-row Boss (y=2, col 3 -> tile 15)
+	var mortar_uid: int = bs.engine.state.next_entity_uid
+	bs.engine.state.next_entity_uid += 1
+	bs.engine.state.enemies.append({
+		"uid": mortar_uid, "enemy_id": "mortar_unit", "name": "迫击炮兵",
+		"hp": 1200, "max_hp": 1200, "shield": 0, "size_tiles": 1, "tile": 15,
+		"weak": "kinetic", "resist": "", "action_index": 0, "statuses": {},
+		"displaced_this_turn": false, "locked_tiles": [] as Array[int],
+		"planned_pursuit": false, "planned_pursuit_dest": -1, "planned_pursuit_steps": 0,
+		"planned_pursuit_shield": 0, "alive": true,
+	})
+	bs.refresh_all(false)
+	await process_frame
+	var boss_tok: UnitToken = bs._stage.get_token_for_tile(boss_tile)
+	var mortar_tok: UnitToken = bs._stage.get_token_for_tile(15)
+	assert_true(boss_tok != null and mortar_tok != null and boss_uid != -1, "P1-B: mid-row Boss and front-row mortar tokens present")
+	if boss_tok != null and mortar_tok != null:
+		bs._stage.set_hover_tile(boss_tile)
+		assert_eq(boss_tok.z_index, BattleStage.Z_UNIT_BASE + 1, "P1-B: hovered mid-row Boss keeps z_index == 5 + row (6)")
+		assert_eq(mortar_tok.z_index, BattleStage.Z_UNIT_BASE + 2, "P1-B: front-row mortar keeps z_index == 5 + row (7)")
+		assert_true(boss_tok.z_index < mortar_tok.z_index, "P1-B: hovered mid-row Boss z_index < front-row mortar z_index")
+		assert_true(boss_tok.is_hover_highlighted(), "P1-B: hovered Boss displays golden contour highlight")
+		assert_true(mortar_tok.get_occlusion_alpha() < 0.5, "P1-B: front-row mortar still fades to ~32% for readability")
+		bs._stage.set_hover_tile(-1)
+
+	# W5-3: Tactical Drill difficulty switcher (Standard vs High Pressure +35% HP / +25% DMG)
+	bs._on_setup_difficulty_selected(BattleScreen.DIFFICULTY_STANDARD)
+	assert_true(bs.get_difficulty_battle_opts().is_empty(), "W5-3: standard difficulty uses default 100/100 multipliers")
+	bs.start_new_battle("furnace", "z1_riot_pair", 42, false, BattleScreen.DIFFICULTY_STANDARD)
+	var std_enemy_hp: int = int(bs.engine.state.enemies[0].get("max_hp", 0))
+	assert_eq(bs.engine.state.enemy_dmg_mult_pct, 100, "W5-3: standard enemy_dmg_mult_pct == 100")
+
+	bs._on_setup_difficulty_selected(BattleScreen.DIFFICULTY_HIGH_PRESSURE)
+	var hp_opts: Dictionary = bs.get_difficulty_battle_opts()
+	assert_eq(int(hp_opts.get("enemy_hp_mult_pct", 0)), 135, "W5-3: high_pressure enemy_hp_mult_pct == 135")
+	assert_eq(int(hp_opts.get("boss_hp_mult_pct", 0)), 135, "W5-3: high_pressure boss_hp_mult_pct == 135")
+	assert_eq(int(hp_opts.get("enemy_dmg_mult_pct", 0)), 125, "W5-3: high_pressure enemy_dmg_mult_pct == 125")
+	bs.start_new_battle("furnace", "z1_riot_pair", 42, false, BattleScreen.DIFFICULTY_HIGH_PRESSURE)
+	var hp_enemy_hp: int = int(bs.engine.state.enemies[0].get("max_hp", 0))
+	assert_eq(hp_enemy_hp, int(floor(float(std_enemy_hp * 135) / 100.0)), "W5-3: high_pressure scales enemy HP by 135%% (%d -> %d)" % [std_enemy_hp, hp_enemy_hp])
+	assert_eq(bs.engine.state.enemy_dmg_mult_pct, 125, "W5-3: high_pressure sets enemy_dmg_mult_pct == 125")
+	bs._on_setup_difficulty_selected(BattleScreen.DIFFICULTY_STANDARD)
+
 	# ArenaJuice reduce_shake resets trauma & time scale cleanly
 	bs.juice.add_trauma(0.8)
 	bs.juice.set_reduce_shake(true)
@@ -332,9 +404,12 @@ func _check_2d_stage(bs: BattleScreen) -> void:
 		stage.set_hover_tile(9)
 		assert_true(front_tok.get_occlusion_alpha() < 0.5, "front-row occluder fades to ~32% while the unit behind is hovered")
 		assert_eq(back_tok.get_occlusion_alpha(), 1.0, "hovered unit stays opaque")
-		assert_eq(back_tok.z_index, BattleStage.Z_UNIT_HOVER, "hovered unit is lifted to Z_UNIT_HOVER (9)")
+		assert_eq(back_tok.z_index, BattleStage.Z_UNIT_BASE + 1, "hovered mid-row unit strictly preserves z_index == 5 + row (6)")
+		assert_true(back_tok.z_index < front_tok.z_index, "hovered mid-row unit NEVER overtakes front-row z_index")
+		assert_true(back_tok.is_hover_highlighted(), "hovered unit activates golden contour highlight")
 		stage.set_hover_tile(-1)
 		assert_eq(front_tok.get_occlusion_alpha(), 1.0, "occluder restored when hover leaves")
+		assert_eq(back_tok.is_hover_highlighted(), false, "hover highlight clears when hover leaves")
 		assert_true(front_tok.z_index > back_tok.z_index, "front row draws over the mid row by default")
 
 	# Unit detail tooltip: position, range, friendly fire; flips left for right-side units

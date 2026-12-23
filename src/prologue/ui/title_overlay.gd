@@ -169,8 +169,9 @@ func _build_ui() -> void:
 		left_vb.add_child(_ornament_rect)
 
 	var sub_pill: PanelContainer = PanelContainer.new()
+	sub_pill.name = "PrologueSubPill"
 	sub_pill.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	var sub_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.06, 0.10, 0.18, 0.94), PrologueTheme.COL_GOLD, 2, 6, 18, 6)
+	var sub_sb: StyleBoxFlat = PrologueTheme.make_panel(Color(0.06, 0.10, 0.18, 0.94), PrologueTheme.COL_GOLD, 2, 6, 32, 6)
 	sub_pill.add_theme_stylebox_override("panel", sub_sb)
 	left_vb.add_child(sub_pill)
 	_attach_brass_frame_overlay(sub_pill, true)

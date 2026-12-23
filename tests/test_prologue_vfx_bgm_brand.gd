@@ -201,6 +201,11 @@ func test_k7_liftoff_tactical_drill_and_ui_polish() -> bool:
 			title_has_demo = true
 	assert_true(title_has_drill, "TitleOverlay has 战术演练 button")
 	assert_eq(title_has_demo, false, "TitleOverlay has 0 demo wording")
+	var sub_pill: PanelContainer = title_ui.find_child("PrologueSubPill", true, false) as PanelContainer
+	assert_true(sub_pill != null, "P2-A: TitleOverlay mounts PrologueSubPill")
+	if sub_pill != null:
+		var pill_sb: StyleBoxFlat = sub_pill.get_theme_stylebox("panel") as StyleBoxFlat
+		assert_true(pill_sb != null and pill_sb.content_margin_left >= 32.0 and pill_sb.content_margin_right >= 32.0, "P2-A: 序章 · 断光 pill has >=32px left/right padding")
 
 	var end_has_drill: bool = false
 	var end_has_demo: bool = false

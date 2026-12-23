@@ -6,6 +6,8 @@ signal external_battle_finished(outcome: String, final_state: BattleState)
 signal return_to_menu_requested
 
 const CORE_IDS: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
+const DIFFICULTY_STANDARD: String = "standard"
+const DIFFICULTY_HIGH_PRESSURE: String = "high_pressure"
 
 # Explicit Global UI Z-Index hierarchy (BattleScreen root = 0)
 # Strict monotonic order: Modals (80..100) > Hover Detail (55) > Card Preview (45) > Hand (30..40) > VFX (24) > Top HUD (20) > Stage (0)
@@ -62,6 +64,7 @@ var _drag_cursor_global: Vector2 = Vector2.ZERO
 var setup_core_id: String = "furnace"
 var setup_encounter_id: String = "z1_riot_pair"
 var setup_use_built_deck: bool = false
+var setup_difficulty: String = DIFFICULTY_STANDARD
 var setup_seed: int = 20261222
 var _last_headline: String = ""
 var _toast_timer: float = 0.0
@@ -138,6 +141,7 @@ var _setup_overlay: PanelContainer = null
 var _setup_core_btns: Dictionary[String, Button] = {}
 var _setup_core_desc: Label = null
 var _setup_enc_opt: OptionButton = null
+var _setup_diff_btns: Dictionary[String, Button] = {}
 var _setup_built_chk: CheckButton = null
 var _setup_seed_spin: SpinBox = null
 var _start_btn: Button = null
@@ -349,7 +353,7 @@ func _build_player_strip() -> HBoxContainer:
 	hb.add_theme_constant_override("separation", 8)
 	hb.alignment = BoxContainer.ALIGNMENT_BEGIN
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.size_flags_stretch_ratio = 1.28
+	hb.size_flags_stretch_ratio = 1.48
 
 	# Compact core title + survival goal / stage label (authoritative HP bar lives in left Player Info Card!)
 	var meta_box: PanelContainer = PanelContainer.new()
@@ -364,8 +368,8 @@ func _build_player_strip() -> HBoxContainer:
 	_core_name_lbl.add_theme_font_override("font", UiTheme.get_ui_font_bold())
 	r1.add_child(_core_name_lbl)
 	_meta_lbl = _make_hud_lbl("", 11, UiTheme.COL_TEXT)
-	_meta_lbl.custom_minimum_size = Vector2(96.0, 0.0)
-	_meta_lbl.clip_text = true
+	_meta_lbl.custom_minimum_size = Vector2(156.0, 0.0)
+	_meta_lbl.clip_text = false
 	r1.add_child(_meta_lbl)
 
 	# Compact EP badge with badged commercial stat_ep icon
@@ -422,7 +426,7 @@ func _build_weather_astrolabe() -> HBoxContainer:
 	hb.add_theme_constant_override("separation", 6)
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.size_flags_stretch_ratio = 1.05
+	hb.size_flags_stretch_ratio = 1.00
 
 	_weather_slots = []
 	var tags: Array[String] = ["", "+1", "+2", "+3"]
@@ -444,7 +448,7 @@ func _build_right_top_strip() -> HBoxContainer:
 	hb.add_theme_constant_override("separation", 8)
 	hb.alignment = BoxContainer.ALIGNMENT_END
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.size_flags_stretch_ratio = 1.15
+	hb.size_flags_stretch_ratio = 1.05
 
 	_ov_boiler = OverloadBoilerBar.new()
 	_ov_boiler.mouse_entered.connect(func() -> void:
@@ -781,6 +785,25 @@ func _build_setup_overlay() -> void:
 	_setup_enc_opt.item_selected.connect(func(idx: int) -> void: setup_encounter_id = ENCOUNTER_IDS[idx])
 	enc_hb.add_child(_setup_enc_opt)
 
+	var diff_hb: HBoxContainer = HBoxContainer.new()
+	diff_hb.add_theme_constant_override("separation", 10)
+	vb.add_child(diff_hb)
+	diff_hb.add_child(_make_hud_lbl("3. 演练难度:", 14, UiTheme.COL_GOLD))
+	_setup_diff_btns = {}
+	var diff_defs: Array[Dictionary] = [
+		{ "id": DIFFICULTY_STANDARD, "label": "标准模式" },
+		{ "id": DIFFICULTY_HIGH_PRESSURE, "label": "逆熵高压（+35% 敌血 / +25% 敌攻）" },
+	]
+	for dd: Dictionary in diff_defs:
+		var did: String = str(dd["id"])
+		var db: Button = Button.new()
+		db.toggle_mode = true
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.text = str(dd["label"])
+		db.pressed.connect(_on_setup_difficulty_selected.bind(did))
+		diff_hb.add_child(db)
+		_setup_diff_btns[did] = db
+
 	var opt_hb: HBoxContainer = HBoxContainer.new()
 	opt_hb.add_theme_constant_override("separation", 14)
 	vb.add_child(opt_hb)
@@ -808,10 +831,11 @@ func _build_setup_overlay() -> void:
 	_start_btn.text = "开始战斗"
 	_start_btn.custom_minimum_size = Vector2(0.0, 44.0)
 	_start_btn.add_theme_stylebox_override("normal", UiTheme.make_brass_button(Color("#125B4B"), UiTheme.COL_TARGET, 8))
-	_start_btn.pressed.connect(func() -> void: start_new_battle(setup_core_id, setup_encounter_id, setup_seed, setup_use_built_deck))
+	_start_btn.pressed.connect(func() -> void: start_new_battle(setup_core_id, setup_encounter_id, setup_seed, setup_use_built_deck, setup_difficulty))
 	vb.add_child(_start_btn)
 
 	_on_setup_core_selected(setup_core_id)
+	_on_setup_difficulty_selected(setup_difficulty)
 
 
 func _build_result_overlay() -> void:
@@ -926,6 +950,23 @@ func _on_setup_core_selected(core_id: String) -> void:
 	]
 
 
+func _on_setup_difficulty_selected(diff_id: String) -> void:
+	setup_difficulty = DIFFICULTY_HIGH_PRESSURE if diff_id == DIFFICULTY_HIGH_PRESSURE else DIFFICULTY_STANDARD
+	for did: String in _setup_diff_btns.keys():
+		_setup_diff_btns[did].set_pressed_no_signal(did == setup_difficulty)
+
+
+func get_difficulty_battle_opts(diff_id: String = "") -> Dictionary:
+	var effective: String = diff_id if diff_id != "" else setup_difficulty
+	if effective == DIFFICULTY_HIGH_PRESSURE:
+		return {
+			"enemy_hp_mult_pct": 135,
+			"boss_hp_mult_pct": 135,
+			"enemy_dmg_mult_pct": 125,
+		}
+	return {}
+
+
 func _on_cfg_or_menu_pressed() -> void:
 	if run_mode or _external_mode:
 		return_to_menu_requested.emit()
@@ -953,6 +994,7 @@ func _open_setup_modal() -> void:
 	_pile_viewer.visible = false
 	_settings_overlay.visible = false
 	_set_battle_interactive(false)
+	_on_setup_difficulty_selected(setup_difficulty)
 	_start_btn.grab_focus()
 
 
@@ -1079,7 +1121,7 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 	_play_opening_cinematic()
 
 
-func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_built_deck: bool = false) -> void:
+func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_built_deck: bool = false, difficulty_id: String = "") -> void:
 	_playback_generation += 1
 	_skip_enemy_wait = false
 	run_mode = false
@@ -1090,6 +1132,8 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 	setup_encounter_id = encounter_id
 	setup_seed = seed_val
 	setup_use_built_deck = use_built_deck
+	if difficulty_id != "":
+		setup_difficulty = DIFFICULTY_HIGH_PRESSURE if difficulty_id == DIFFICULTY_HIGH_PRESSURE else DIFFICULTY_STANDARD
 	var deck_override: Array = []
 	var mods: Array[String] = []
 	if use_built_deck:
@@ -1097,14 +1141,16 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 		deck_override = arch["deck"] as Array
 		mods = arch["modules"] as Array[String]
 
-	engine = BattleEngine.create_battle(gd, encounter_id, core_id, seed_val, deck_override, mods)
+	var b_opts: Dictionary = get_difficulty_battle_opts(setup_difficulty)
+	engine = BattleEngine.create_battle(gd, encounter_id, core_id, seed_val, deck_override, mods, b_opts)
 	engine.drain_visual_events()
 	selected_card_id = -1
 	_dragging_card_id = -1
 	pending_discards = []
 	_hover_stage_tile = -1
 	ui_mode = "normal"
-	_meta_node_label = str(gd.get_encounter(encounter_id).get("name", encounter_id))
+	var base_enc_name: String = str(gd.get_encounter(encounter_id).get("name", encounter_id))
+	_meta_node_label = ("%s · 逆熵高压" % base_enc_name) if setup_difficulty == DIFFICULTY_HIGH_PRESSURE else base_enc_name
 	_refresh_hud_textures()
 	if _stage != null:
 		_stage.clear_hover_and_effects()

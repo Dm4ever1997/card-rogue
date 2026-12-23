@@ -699,7 +699,7 @@ func _get_or_create_token(key: String) -> UnitToken:
 	return tok
 
 
-## Depth sort: front rows draw over back rows (z 5..7); acting enemy uses 8, hovered unit uses 9.
+## Depth sort: front rows draw over back rows (z 5..7); acting enemy uses 8; hover NEVER lifts z_index over front units.
 func _depth_z(tile_idx: int) -> int:
 	return Z_UNIT_BASE + _tile_xy(tile_idx).y
 
@@ -712,7 +712,8 @@ func _token_columns(tok: UnitToken) -> Array[int]:
 	return cols
 
 
-## Hovering a unit lifts it to the top and fades units standing IN FRONT of it in the same column.
+## Hovering a unit strictly preserves z_index = 5 + row (never overlaps front-row units),
+## adds golden contour highlight + breathing focus, and fades units IN FRONT of it in the same column.
 func _apply_hover_occlusion() -> void:
 	var hov: UnitToken = _tokens[_hover_unit_key] if (_hover_unit_key != "" and _tokens.has(_hover_unit_key)) else null
 	var hov_cols: Array[int] = []
@@ -733,8 +734,8 @@ func _apply_hover_occlusion() -> void:
 					fade = true
 					break
 		tok.set_occlusion_fade(OCCLUDER_ALPHA if fade else 1.0)
+		tok.set_hover_highlight(tok == hov)
 	if hov != null:
-		hov.z_index = Z_UNIT_HOVER
 		hov.set_occlusion_fade(1.0)
 
 
