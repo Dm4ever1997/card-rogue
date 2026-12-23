@@ -1,0 +1,942 @@
+{
+  "version": 1,
+  "dialogues": [
+    {
+      "id": "d_p1_start",
+      "area": "p1_pipe",
+      "category": "system",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "第九层管廊。工作灯在低频嗡鸣里闪了一下。前方管道有三处漏点等待修补。"
+        }
+      ]
+    },
+    {
+      "id": "d_p1_leak_1",
+      "area": "p1_pipe",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "第一处。冷凝水压回稳，底噪小了一层。"
+        }
+      ]
+    },
+    {
+      "id": "d_p1_leak_2",
+      "area": "p1_pipe",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "第二处封紧。这根管子的走向不对——它不是往下排水，是在往高处送。"
+        }
+      ]
+    },
+    {
+      "id": "d_p1_leak_3",
+      "area": "p1_pipe",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "三处都修好了。前面那个封死的分线箱在震动。"
+        }
+      ]
+    },
+    {
+      "id": "d_p1_tool_cache",
+      "area": "p1_pipe",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "遗落的工具柜里还留着几枚旧光铸片，顺手带走。"
+        }
+      ]
+    },
+    {
+      "id": "d_p1_box_312",
+      "area": "p1_pipe",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "褪色封条写着「废弃 · 勿动 / 312 号工程」。撬开铁盒的瞬间，右臂义体骤然发烫。"
+        },
+        {
+          "speaker": "逆熵核心",
+          "portrait_id": "",
+          "text": "【逆熵核心】宿主识别完成。\n宿主：417\n绑定者：312\n协议：先保命，后反抗。\n当前状态：休眠解除，功能受限。\n建议：离开当前区域。",
+          "give_clues": ["C01", "C02", "C03"],
+          "flags_set": { "p1_box_opened": true }
+        },
+        {
+          "speaker": "逆熵核心",
+          "portrait_id": "",
+          "text": "【逆熵核心】未登记上行链路。\n来源：天幕方向。\n建议：不要回应。"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "管廊的灯从远到近逐格熄灭。黑暗深处传来整齐的脚步声，右侧检修门的应急灯亮了起来。"
+        }
+      ]
+    },
+    {
+      "id": "d_p2_old_li",
+      "area": "p2_homes",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "门房老李",
+          "portrait_id": "",
+          "text": "417？今天别往东口凑。管理局的人来得比平时早了两个钟头。"
+        },
+        {
+          "speaker": "门房老李",
+          "portrait_id": "",
+          "text": "带队的是凡恩中队长。上回他们封 312 号工程那条旧管线时，也是这副阵仗。"
+        }
+      ]
+    },
+    {
+      "id": "d_p2_quota_board",
+      "area": "p2_homes",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "配额公示屏闪烁着暗白光：「每盏灯对应一份配额。灯灭，配额收回。」角落有一行手写批注：灯不是照明，是计数。",
+          "give_clues": ["C05"]
+        }
+      ]
+    },
+    {
+      "id": "d_p2_fann_check",
+      "area": "p2_homes",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "站住。修管子的人不会去开 312 号工程的封条。你看见了什么？"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "312 号工程的东西，不该留在一个维修工身上。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "把它放下。你叫什么名字？",
+          "trigger_name_input": "hero"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……{hero}。编号 417。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "这里没有名字。只有编号。——核对组，控制目标，不要损坏核心。",
+          "trigger_battle": "B01"
+        }
+      ]
+    },
+    {
+      "id": "d_p2_after_b01",
+      "area": "p2_homes",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "别弄坏核心。上面要的是活的。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "别追。盒子会自己回到该回的地方。"
+        },
+        {
+          "speaker": "418（通讯器）",
+          "portrait_id": "",
+          "text": "别停。往东跑。"
+        }
+      ]
+    },
+    {
+      "id": "d_retry_generic",
+      "area": "p2_homes",
+      "category": "retry",
+      "nodes": [
+        {
+          "speaker": "逆熵核心",
+          "portrait_id": "",
+          "text": "核心强制接管，意识回滚。——协议：先保命，后反抗。"
+        },
+        {
+          "speaker": "418（通讯器）",
+          "portrait_id": "",
+          "text": "别停。往东跑。"
+        }
+      ]
+    },
+    {
+      "id": "d_p3_bridge_meet",
+      "area": "p3_bridge",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "接着！"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "断桥对面抛来一只沉重的工具包。417 接住的瞬间脚下一滑，一只手牢牢攥住他的小臂，将他拉上东侧钢梁。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "你怎么在这儿？"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "我一直在找你。漏了三处，你一处没少修。——你还记得我的名字吗？",
+          "trigger_name_input": "guide"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "{guide}。那你以后别叫编号了，{hero}。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "等等，你怀里那个盒子……312。那是你爸的号。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "我没有爸。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "你有。你三岁那年，第九层出了一次「管线爆炸」。整层烧了七户。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "官方记录上，312 一家三口，全部注销。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……那我算什么？"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "你算漏了。",
+          "flags_set": { "p3_bridge_crossed": true }
+        }
+      ]
+    },
+    {
+      "id": "d_p3_sky_observation",
+      "area": "p3_bridge",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "你看上面。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "星星。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "它每三十秒亮一次。星星不会这样。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "那是什么？"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "不知道。像一面墙。",
+          "give_clues": ["C06"],
+          "flags_set": { "p3_sky_seen": true },
+          "trigger_clue_tutorial": true
+        }
+      ]
+    },
+    {
+      "id": "d_p3_clue_tutorial",
+      "area": "p3_bridge",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "你手里的不是正文。是能拼的东西。按 Tab 打开线索板，把 312 号封条、核心启动记录和回收优先级放在一起看看。",
+          "trigger_clue_tutorial": true
+        }
+      ]
+    },
+    {
+      "id": "d_p3_scope",
+      "area": "p3_bridge",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "透过废弃观测镜，天幕边缘可见十二个等距节点，每三十秒同步闪光一次。标牌注记：未登记信号（外频中继）。",
+          "give_clues": ["C12"]
+        }
+      ]
+    },
+    {
+      "id": "d_p4_ines",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "伊内斯",
+          "portrait_id": "ines",
+          "text": "一锅饭配几勺，上面定。我们不缺人，缺的是配额。"
+        },
+        {
+          "speaker": "伊内斯",
+          "portrait_id": "ines",
+          "text": "你那份先吃。别死在这儿。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_miao",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "苗岚",
+          "portrait_id": "miao",
+          "text": "你的旧伤不像爆炸伤。像手术后长出来的。"
+        },
+        {
+          "speaker": "苗岚",
+          "portrait_id": "miao",
+          "text": "别乱动它。它比你听话。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_supplies",
+      "area": "p4_market",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "氧气罐两具、燃料棒四根、生物材料一份，货架上的清单全齐了。可以去正门汇合。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_ambush",
+      "area": "p4_market",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "地头蛇",
+          "portrait_id": "",
+          "text": "拿了货就想从正门走？今天这批补给，我们老大要了。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "同一个人，换个主元素，效果完全不同。注意看他们怕什么。",
+          "trigger_battle": "B02"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_after_b02",
+      "area": "p4_market",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "动静不小。正门封死了，得走后仓的服务电梯。过来，我有些东西给你看。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_seven_main",
+      "area": "p4_market",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "这城的网只往一个方向流：往上收。不是往外发。"
+        },
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "312 号工程，负责人 312，监督……凡恩。"
+        },
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "你爸是给人干活的人。凡恩是看着人干活的人。",
+          "give_clues": ["C07"],
+          "flags_set": {
+            "p4_c07": true,
+            "p4_puzzle_available": true
+          }
+        },
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "服务电梯要电。配电箱在后仓。你要是不想被关在这儿，就去把线接上。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_seven_listen",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "我截到一段外频。听不懂，频率和你的右臂很接近。你要听吗？"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "耳机里溢出失真的低频杂音，勉强辨认出几个断裂音节：保留地 / 第七号 / 接收 / 配额。来源指向天幕上方。",
+          "give_clues": ["C09"]
+        }
+      ]
+    },
+    {
+      "id": "d_p4_seven_recovery",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "你漏的东西我可以捞回来。别问怎么捞的。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_poster",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "泛黄的迁徙宣传单写着：「名单内人员将迁往新家园。夜城将作为保留地继续存在。」背面有人写了一行字：他们不带你走。",
+          "give_clues": ["C11"]
+        }
+      ]
+    },
+    {
+      "id": "d_p4_shop",
+      "area": "p4_market",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "老板",
+          "portrait_id": "",
+          "text": "要卡？光铸点。别问新货，我今天只摆这四张。"
+        }
+      ]
+    },
+    {
+      "id": "d_p4_wiring_intro",
+      "area": "p4_market",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "7",
+          "portrait_id": "seven",
+          "text": "三个端口：照明、动力、门禁。别接反——红的是灯，不是门。",
+          "trigger_puzzle": "p4_wiring"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_chen",
+      "area": "p5_dock",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "老陈",
+          "portrait_id": "chen",
+          "text": "312 不是修管子的。他修的是我们头顶那一层。"
+        },
+        {
+          "speaker": "老陈",
+          "portrait_id": "chen",
+          "text": "这排船架停过十几艘 K 系维修艇，能点得着火的，只剩 K-7 这一艘。"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_toma",
+      "area": "p5_dock",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "托马",
+          "portrait_id": "toma",
+          "text": "凡恩的编号在治安队里是「牧栏」。别指望他会按规矩留情。"
+        },
+        {
+          "speaker": "托马",
+          "portrait_id": "toma",
+          "text": "真要把 K-7 开出去，先把船坞终端解开。"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_terminal_intro",
+      "area": "p5_dock",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "旧终端",
+          "portrait_id": "",
+          "text": "[载具绑定] 请输入宿主编号。\n提示：312 号工程 · 第七号。",
+          "trigger_puzzle": "p5_terminal"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_k7_inspect",
+      "area": "p5_dock",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "K-7 艇身有一道老焊痕。三十个座位，挤一挤能把我们七个人都装下。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "能飞吗？"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "只要主引擎没被拆，就能飞。"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_guard_alert",
+      "area": "p5_dock",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "船位闸锁解除的同时，两台守卫机被警报唤醒，封住了登船跳板。",
+          "trigger_battle": "B03"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_after_b03",
+      "area": "p5_dock",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "守卫机停了。通往第五层发射台的升降机亮了——上去之后就回不了黑市仓，缺什么现在回四层补。"
+        }
+      ]
+    },
+    {
+      "id": "d_p5_upgrade",
+      "area": "p5_dock",
+      "category": "npc",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "船坞工作台里留着一枚旧扩容模块。接进核心后，每回合上限多出一格余熵。"
+        }
+      ]
+    },
+    {
+      "id": "d_p6_pre_supply",
+      "area": "p6_launch",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "压缩氧气两罐、过载线圈、坍缩协议都在这里，全装进你的核心。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "K-7 预燃需要时间。前面不需要把他们全打光——撑过 8 回合，闸门一开我们就走。"
+        }
+      ]
+    },
+    {
+      "id": "d_p6_fann_showdown",
+      "area": "p6_launch",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "417。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "盒子在你身上。我读得到它的信号。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "我不知道里面是什么。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "那更省事。知道的人，处理起来要解释。"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "312 号工程的东西，不该留在一个维修工身上。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "你到底在替谁做事？"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "替这座城。替上面。替还活着的人。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "上面是谁？"
+        },
+        {
+          "speaker": "凡恩",
+          "portrait_id": "fann",
+          "text": "你父亲没来得及告诉你？那就别知道了。活得久一点，对你比较好。",
+          "trigger_battle": "B04"
+        }
+      ]
+    },
+    {
+      "id": "d_p6_after_b04",
+      "area": "p6_launch",
+      "category": "main",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "第八回合结束，K-7 主引擎爆出白焰，发射台外闸在巨响中缓缓升起。"
+        },
+        {
+          "speaker": "凡恩（通讯器）",
+          "portrait_id": "fann",
+          "text": "让开。一架维修艇，跑不远。"
+        },
+        {
+          "speaker": "凡恩（通讯器）",
+          "portrait_id": "fann",
+          "text": "你父亲以为把你藏在下面，上面就看不见你。天真。"
+        }
+      ]
+    },
+    {
+      "id": "d_p6_takeoff",
+      "area": "p6_launch",
+      "category": "ending",
+      "nodes": [
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "他们没拦。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……嗯。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "你父亲留了东西给你。今天只是第一片。"
+        }
+      ]
+    },
+    {
+      "id": "d_p6_ending_credits",
+      "area": "p6_launch",
+      "category": "ending",
+      "nodes": [
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "新历 398 年，冬。\n417 离开地球。\n船上七个人。\n他不知道要去哪儿。"
+        },
+        {
+          "speaker": "逆熵核心",
+          "portrait_id": "",
+          "text": "【逆熵核心】宿主存活。\n【逆熵核心】外频信标：已记录。\n【逆熵核心】导航数据缺失。\n【逆熵核心】建议：继续前进。",
+          "flags_set": { "prologue_complete": true }
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "序章 · 完\n下一站：火星（本阶段未开放）"
+        }
+      ]
+    },
+    {
+      "id": "d_b1_child",
+      "area": "p2_homes",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "孩子",
+          "portrait_id": "",
+          "text": "一、二、三……今天又灭了三盏。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "你在数什么？"
+        },
+        {
+          "speaker": "孩子",
+          "portrait_id": "",
+          "text": "数星星。妈妈说那是星星。可星星不会灭。灯灭一盏，上面就少一个人。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "上面是谁？"
+        },
+        {
+          "speaker": "孩子",
+          "portrait_id": "",
+          "text": "不知道。广播里说的。——给你，背面画着一排灯。"
+        }
+      ]
+    },
+    {
+      "id": "d_b1_radio",
+      "area": "p2_homes",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "喇叭",
+          "portrait_id": "",
+          "text": "……第七次配额公示……名单内人员请于三日内至上层报到……保留地物资按灯发放……"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……保留地？"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "杂音猛地截断，喇叭重新放起轻快的夜城宣传曲。"
+        }
+      ]
+    },
+    {
+      "id": "d_c1_meteor",
+      "area": "p3_bridge",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……它回来了。同一条线。"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "它走的是维护轨。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "维护什么？"
+        },
+        {
+          "speaker": "418",
+          "portrait_id": "418",
+          "text": "天幕。别抬头太久，巡逻会看光点。"
+        }
+      ]
+    },
+    {
+      "id": "d_c1_worker",
+      "area": "p3_bridge",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "维修工",
+          "portrait_id": "",
+          "text": "第九层天幕校准，亮度下调；封闭继续。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "你在修什么？"
+        },
+        {
+          "speaker": "维修工",
+          "portrait_id": "",
+          "text": "不是我在修。是上面的人在修我们。"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "扩音器里混进一段外频噪声，和核心的提示音完全同频。"
+        }
+      ]
+    },
+    {
+      "id": "d_d1_broker",
+      "area": "p4_market",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "情报商",
+          "portrait_id": "",
+          "text": "买星星吗？真正的星星。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "夜城上面有星星？"
+        },
+        {
+          "speaker": "情报商",
+          "portrait_id": "",
+          "text": "原来有。后来有人把星图买走了，只留下灯。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "谁买的？"
+        },
+        {
+          "speaker": "情报商",
+          "portrait_id": "",
+          "text": "上面。可能是管理——可能是别的什么。拿着吧，他们不带你走。"
+        }
+      ]
+    },
+    {
+      "id": "d_d1_terminal",
+      "area": "p4_market",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "废弃终端",
+          "portrait_id": "",
+          "text": "……外频信标……保留地……第七号……接收……"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "屏幕闪了两下，跳出一行本机日志：信号来自天幕上方。"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "……那是什么语言？"
+        }
+      ]
+    },
+    {
+      "id": "d_e1_log",
+      "area": "p5_dock",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "空船日志",
+          "portrait_id": "",
+          "text": "运输任务：第九层 → 上层。回程：无。"
+        },
+        {
+          "speaker": "系统",
+          "portrait_id": "",
+          "text": "一行手写字留在座椅背上：他们说上面有配额，有空气。我们没见到。座椅下还有一罐未拆封的氧气。"
+        }
+      ]
+    },
+    {
+      "id": "d_e1_dockhand",
+      "area": "p5_dock",
+      "category": "event",
+      "nodes": [
+        {
+          "speaker": "船工",
+          "portrait_id": "",
+          "text": "第七号……别让他们找到你……"
+        },
+        {
+          "speaker": "417",
+          "portrait_id": "417",
+          "text": "你说什么？"
+        },
+        {
+          "speaker": "船工",
+          "portrait_id": "",
+          "text": "啊？我说……船要修。哪艘？都一样。这根旧燃料棒你拿去。"
+        }
+      ]
+    }
+  ]
+}

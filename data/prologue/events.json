@@ -1,0 +1,245 @@
+{
+  "version": 1,
+  "anchors": [
+    {
+      "id": "B1",
+      "area": "p2_homes",
+      "position": [470, 560],
+      "trigger": "proximity",
+      "radius": 85,
+      "one_shot": true,
+      "variants": [
+        {
+          "id": "ev_b1_child",
+          "title": "数灯的孩子",
+          "weight": 1,
+          "dialog_id": "d_b1_child",
+          "choices": [
+            {
+              "id": "accept",
+              "label": "收下配额卡",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C05",
+                  "else": { "type": "shards", "value": 15 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C05",
+              "else": { "type": "shards", "value": 15 }
+            }
+          ]
+        },
+        {
+          "id": "ev_b1_radio",
+          "title": "坏掉的广播",
+          "weight": 1,
+          "dialog_id": "d_b1_radio",
+          "choices": [
+            {
+              "id": "listen",
+              "label": "记下广播片段",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C11",
+                  "else": { "type": "shards", "value": 15 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C11",
+              "else": { "type": "shards", "value": 15 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "C1",
+      "area": "p3_bridge",
+      "position": [1330, 890],
+      "trigger": "proximity",
+      "radius": 85,
+      "one_shot": true,
+      "variants": [
+        {
+          "id": "ev_c1_meteor",
+          "title": "假流星",
+          "weight": 1,
+          "dialog_id": "d_c1_meteor",
+          "choices": [
+            {
+              "id": "record",
+              "label": "记录维护轨周期",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C12",
+                  "else": { "type": "shards", "value": 15 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C12",
+              "else": { "type": "shards", "value": 15 }
+            }
+          ]
+        },
+        {
+          "id": "ev_c1_worker",
+          "title": "风里的维修工",
+          "weight": 1,
+          "dialog_id": "d_c1_worker",
+          "choices": [
+            {
+              "id": "capture",
+              "label": "录下扩音器杂音",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C09",
+                  "else": { "type": "shards", "value": 15 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C09",
+              "else": { "type": "shards", "value": 15 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "D1",
+      "area": "p4_market",
+      "position": [760, 760],
+      "trigger": "proximity",
+      "radius": 85,
+      "one_shot": true,
+      "variants": [
+        {
+          "id": "ev_d1_broker",
+          "title": "黑市情报商",
+          "weight": 1,
+          "dialog_id": "d_d1_broker",
+          "choices": [
+            {
+              "id": "take_flyer",
+              "label": "收下批注宣传单",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C11",
+                  "else": { "type": "shards", "value": 20 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C11",
+              "else": { "type": "shards", "value": 20 }
+            }
+          ]
+        },
+        {
+          "id": "ev_d1_terminal",
+          "title": "废弃终端",
+          "weight": 1,
+          "dialog_id": "d_d1_terminal",
+          "choices": [
+            {
+              "id": "tap_signal",
+              "label": "用义体读取日志",
+              "effects": [
+                {
+                  "type": "clue_if_missing",
+                  "id": "C09",
+                  "else": { "type": "shards", "value": 20 }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "clue_if_missing",
+              "id": "C09",
+              "else": { "type": "shards", "value": 20 }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E1",
+      "area": "p5_dock",
+      "position": [760, 480],
+      "trigger": "proximity",
+      "radius": 85,
+      "one_shot": true,
+      "variants": [
+        {
+          "id": "ev_e1_log",
+          "title": "空船日志",
+          "weight": 1,
+          "dialog_id": "d_e1_log",
+          "choices": [
+            {
+              "id": "salvage_oxygen",
+              "label": "取走氧气罐与残件",
+              "effects": [
+                { "type": "supply", "kind": "oxygen", "value": 1 },
+                { "type": "shards", "value": 20 },
+                { "type": "flag", "name": "e1_empty_ship_logged", "value": true }
+              ]
+            }
+          ],
+          "effects": [
+            { "type": "supply", "kind": "oxygen", "value": 1 },
+            { "type": "shards", "value": 20 },
+            { "type": "flag", "name": "e1_empty_ship_logged", "value": true }
+          ]
+        },
+        {
+          "id": "ev_e1_dockhand",
+          "title": "打盹的船工",
+          "weight": 1,
+          "dialog_id": "d_e1_dockhand",
+          "choices": [
+            {
+              "id": "take_fuel",
+              "label": "接过旧燃料棒",
+              "effects": [
+                { "type": "supply", "kind": "fuel", "value": 1 },
+                { "type": "shards", "value": 20 },
+                { "type": "flag", "name": "e1_dockhand_met", "value": true }
+              ]
+            }
+          ],
+          "effects": [
+            { "type": "supply", "kind": "fuel", "value": 1 },
+            { "type": "shards", "value": 20 },
+            { "type": "flag", "name": "e1_dockhand_met", "value": true }
+          ]
+        }
+      ]
+    }
+  ]
+}

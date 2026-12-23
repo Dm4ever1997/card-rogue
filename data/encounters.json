@@ -189,5 +189,33 @@
         { "obstacle_id": "barrel", "tile": 16 }
       ]
     }
+  ],
+  "prologue_encounters": [
+    {
+      "id": "p_o01_cargo",
+      "name": "失控搬运机",
+      "zone": 1,
+      "tier": "normal",
+      "weather_pool": "prologue_calm",
+      "player_tile": 7,
+      "enemies": [
+        { "enemy_id": "steam_walker", "tile": 10 }
+      ],
+      "obstacles": [
+        { "obstacle_id": "barrel", "tile": 16 }
+      ]
+    },
+    {
+      "id": "p_o02_patrol",
+      "name": "废弃巡逻机",
+      "zone": 1,
+      "tier": "normal",
+      "weather_pool": "prologue_calm",
+      "player_tile": 7,
+      "enemies": [
+        { "enemy_id": "rail_enforcer", "tile": 10 }
+      ],
+      "obstacles": []
+    }
   ]
 }

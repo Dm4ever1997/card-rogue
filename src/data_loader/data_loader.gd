@@ -432,7 +432,25 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 	if enc_list.is_empty():
 		errors.append("encounters.encounters must be non-empty")
 	_collect_unique_ids(enc_list, "encounters", enc_ids, errors)
+	_validate_encounter_entries(enc_list, zone_pools, enemy_map, obstacle_ids, grid_width, grid_size, errors)
 
+	var prologue_enc_list: Array = _get_array(encounters_doc, "prologue_encounters")
+	if not prologue_enc_list.is_empty():
+		_collect_unique_ids(prologue_enc_list, "prologue_encounters", enc_ids, errors)
+		_validate_encounter_entries(prologue_enc_list, zone_pools, enemy_map, obstacle_ids, grid_width, grid_size, errors)
+
+	return errors
+
+
+static func _validate_encounter_entries(
+	enc_list: Array,
+	zone_pools: Dictionary,
+	enemy_map: Dictionary[String, Dictionary],
+	obstacle_ids: Dictionary[String, bool],
+	grid_width: int,
+	grid_size: int,
+	errors: Array[String]
+) -> void:
 	for enc_raw: Variant in enc_list:
 		if typeof(enc_raw) != TYPE_DICTIONARY:
 			continue
@@ -441,6 +459,19 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 		var wp: String = str(enc.get("weather_pool", ""))
 		if not zone_pools.has(wp):
 			errors.append("encounter %s unknown weather_pool: %s" % [enc_id, wp])
+
+		if enc.has("objective"):
+			var obj_raw: Variant = enc.get("objective")
+			if typeof(obj_raw) != TYPE_DICTIONARY:
+				errors.append("encounter %s objective must be a dictionary" % enc_id)
+			else:
+				var obj_dict: Dictionary = obj_raw as Dictionary
+				var obj_type: String = str(obj_dict.get("type", ""))
+				if obj_type != "defeat_all" and obj_type != "survive_turns":
+					errors.append("encounter %s invalid objective.type: %s" % [enc_id, obj_type])
+				if obj_type == "survive_turns":
+					if not _is_whole_int(obj_dict.get("turns")) or _to_int(obj_dict.get("turns")) < 1:
+						errors.append("encounter %s survive_turns objective requires integer turns >= 1" % enc_id)
 
 		var occupied: Dictionary[int, String] = {}
 		var ptile: int = _to_int(enc.get("player_tile", -1))
@@ -490,8 +521,6 @@ static func validate_bundle(bundle: Dictionary) -> Array[String]:
 				errors.append("encounter %s tile %d overlap between %s and obstacle %s" % [enc_id, otile, occupied[otile], oid])
 			else:
 				occupied[otile] = oid
-
-	return errors
 
 
 static func build_game_data(bundle: Dictionary) -> GameData:
@@ -564,6 +593,9 @@ static func build_game_data(bundle: Dictionary) -> GameData:
 	for enc_raw: Variant in _get_array(encounters_doc, "encounters"):
 		var enc: Dictionary = (enc_raw as Dictionary).duplicate(true)
 		gd.encounters[str(enc["id"])] = enc
+	for penc_raw: Variant in _get_array(encounters_doc, "prologue_encounters"):
+		var penc: Dictionary = (penc_raw as Dictionary).duplicate(true)
+		gd.prologue_encounters[str(penc["id"])] = penc
 
 	if bundle.has("events") and typeof(bundle["events"]) == TYPE_DICTIONARY:
 		var ev_doc: Dictionary = bundle["events"] as Dictionary

@@ -2,6 +2,7 @@ class_name BattleScreen
 extends Control
 
 signal battle_completed(result: String, final_state: BattleState)
+signal external_battle_finished(outcome: String, final_state: BattleState)
 signal return_to_menu_requested
 
 const CORE_IDS: Array[String] = ["furnace", "catapult", "singularity", "phase_prism"]
@@ -40,6 +41,7 @@ var vfx: VfxLayer = null
 
 var ui_mode: String = "setup" # setup | normal | targeting | discard | enemy_turn | result
 var run_mode: bool = false
+var external_result: bool = false
 var _external_mode: bool = false
 var _playback_generation: int = 0
 var _skip_enemy_wait: bool = false
@@ -237,6 +239,11 @@ func configure_shared(shared_gd: GameData, shared_sfx: SfxSynth) -> void:
 	gd = shared_gd
 	if shared_sfx != null:
 		sfx = shared_sfx
+
+
+func prepare_external_mode(use_external_result: bool = true) -> void:
+	_external_mode = true
+	external_result = use_external_result
 
 
 func _build_battle_layout() -> void:
@@ -1015,6 +1022,7 @@ func start_external_battle(battle_eng: BattleEngine, meta_info: Dictionary) -> v
 	_skip_enemy_wait = false
 	_external_mode = true
 	run_mode = bool(meta_info.get("run_mode", false))
+	external_result = bool(meta_info.get("external_result", external_result))
 	_meta_shards = int(meta_info.get("shards", 0))
 	_meta_ascension = int(meta_info.get("ascension", 0))
 	_meta_node_label = str(meta_info.get("node_label", ""))
@@ -1055,6 +1063,7 @@ func start_new_battle(core_id: String, encounter_id: String, seed_val: int, use_
 	_playback_generation += 1
 	_skip_enemy_wait = false
 	run_mode = false
+	external_result = false
 	_external_mode = false
 	_full_deck_entries = []
 	setup_core_id = core_id
@@ -1177,6 +1186,7 @@ func trigger_shift(target_elem: String) -> void:
 	var evs: Array[Dictionary] = engine.drain_visual_events()
 	refresh_all(true)
 	_stage.play_visual_events(evs, vfx, juice, sfx)
+	_notify_survive_cleared_if_any(evs)
 	_check_result_modal()
 
 
@@ -1404,6 +1414,7 @@ func _commit_play_card(instance_id: int, target_info: Dictionary) -> void:
 	var evs: Array[Dictionary] = engine.drain_visual_events()
 	refresh_all(true)
 	_stage.play_visual_events(evs, vfx, juice, sfx)
+	_notify_survive_cleared_if_any(evs)
 	_check_result_modal()
 	if ui_mode == "normal":
 		_focus_default_battle_control()
@@ -1470,6 +1481,7 @@ func handle_confirm_end_turn() -> void:
 		_headline_pill.visible = false
 	refresh_all(true)
 	_stage.play_visual_events(evs, vfx, juice, sfx)
+	_notify_survive_cleared_if_any(evs)
 	if engine.state.result == "ongoing":
 		sfx.play("card_draw", -10.0)
 		sfx.play("turn_start", -10.0)
@@ -1661,6 +1673,7 @@ func _play_enemy_turn_sequence(evs: Array[Dictionary], pre_snap: Dictionary, gen
 	refresh_all(true)
 	if not post_events.is_empty():
 		_stage.play_visual_events(post_events, vfx, juice, sfx)
+		_notify_survive_cleared_if_any(post_events)
 	if engine.state.result == "ongoing":
 		sfx.play("card_draw", -10.0)
 		sfx.play("turn_start", -10.0)
@@ -1756,6 +1769,12 @@ func _check_result_modal() -> void:
 	var st: BattleState = engine.state
 	var is_win: bool = (st.result == "victory")
 	sfx.play("victory" if is_win else "defeat", -6.0)
+	if external_result:
+		_result_overlay.visible = false
+		_set_battle_interactive(false)
+		external_battle_finished.emit(st.result, st)
+		battle_completed.emit(st.result, st)
+		return
 	if run_mode:
 		battle_completed.emit(st.result, st)
 		return
@@ -1788,7 +1807,13 @@ func _refresh_top_hud() -> void:
 	var core: Dictionary = gd.get_starter_core(st.starter_core_id)
 	_core_name_lbl.text = str(core.get("name", st.starter_core_id)).left(4)
 	_core_name_lbl.add_theme_color_override("font_color", UiTheme.element_color(st.current_element).lerp(Color.WHITE, 0.25))
-	_meta_lbl.text = ("A%d · %d" % [_meta_ascension, _meta_shards]) if run_mode else _meta_node_label
+	if run_mode:
+		_meta_lbl.text = "A%d · %d" % [_meta_ascension, _meta_shards]
+	elif st.goal_type == "survive_turns" and st.goal_turns > 0:
+		var shown_turn: int = mini(st.turn, st.goal_turns)
+		_meta_lbl.text = "生存目标：第 %d / %d 回合" % [shown_turn, st.goal_turns]
+	else:
+		_meta_lbl.text = _meta_node_label
 
 	_hp_bar.max_value = float(maxi(1, st.player_max_hp))
 	_hp_bar.value = float(st.player_hp)
@@ -1884,7 +1909,10 @@ func _refresh_stage(animate: bool = true) -> void:
 
 func _refresh_hand_and_piles(animate: bool = true) -> void:
 	var st: BattleState = engine.state
-	_turn_lbl.text = "回合 %d" % st.turn
+	if st.goal_type == "survive_turns" and st.goal_turns > 0:
+		_turn_lbl.text = "回合 %d/%d" % [mini(st.turn, st.goal_turns), st.goal_turns]
+	else:
+		_turn_lbl.text = "回合 %d" % st.turn
 	_draw_pile.set_count(st.draw_pile.size())
 	_discard_pile.set_count(st.discard_pile.size())
 	_exhaust_pile.set_count(st.exhaust_pile.size())
@@ -2267,6 +2295,14 @@ func _enemy_intent_text(st: BattleState, e: Dictionary) -> String:
 	if ash > 0:
 		return "盾+%d %s" % [ash, nm]
 	return nm
+
+
+func _notify_survive_cleared_if_any(evs: Array[Dictionary]) -> void:
+	for ev: Dictionary in evs:
+		if str(ev.get("type", "")) == "survive_cleared":
+			var msg: String = str(ev.get("message", "清理队已停，闸门仍在充能"))
+			_show_transient_headline(msg, 3.0, false)
+			return
 
 
 func _reason_cn(reason: String) -> String:

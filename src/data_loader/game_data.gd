@@ -26,6 +26,7 @@ var enemies: Dictionary[String, Dictionary] = {}
 
 var run_config: Dictionary = {}
 var encounters: Dictionary[String, Dictionary] = {}
+var prologue_encounters: Dictionary[String, Dictionary] = {}
 var events: Dictionary[String, Dictionary] = {}
 var event_order: Array[String] = []
 var ascensions: Array[Dictionary] = []
@@ -90,8 +91,15 @@ func get_enemy(id: String) -> Dictionary:
 
 
 func get_encounter(id: String) -> Dictionary:
-	var item: Dictionary = encounters.get(id, {})
-	return item
+	if encounters.has(id):
+		var item: Dictionary = encounters[id]
+		return item
+	var p_item: Dictionary = prologue_encounters.get(id, {})
+	return p_item
+
+
+func has_encounter(id: String) -> bool:
+	return encounters.has(id) or prologue_encounters.has(id)
 
 
 func get_event(id: String) -> Dictionary:

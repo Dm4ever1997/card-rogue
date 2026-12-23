@@ -45,6 +45,19 @@ static func create_battle(
 	var wp_override: String = str(battle_opts.get("weather_pool_override", ""))
 	st.weather_pool_id = wp_override if wp_override != "" else str(enc.get("weather_pool", "zone_1"))
 
+	var goal_dict: Dictionary = {}
+	var opt_obj: Variant = battle_opts.get("objective", null)
+	if typeof(opt_obj) == TYPE_DICTIONARY and not (opt_obj as Dictionary).is_empty():
+		goal_dict = opt_obj as Dictionary
+	else:
+		var enc_obj: Variant = enc.get("objective", null)
+		if typeof(enc_obj) == TYPE_DICTIONARY:
+			goal_dict = enc_obj as Dictionary
+	var gtype: String = str(goal_dict.get("type", "defeat_all"))
+	st.goal_type = "survive_turns" if gtype == "survive_turns" else "defeat_all"
+	st.goal_turns = maxi(0, int(roundf(float(goal_dict.get("turns", 0)))))
+	st.survive_cleared_notified = false
+
 	var enc_tier: String = str(enc.get("tier", "normal"))
 	var enemy_hp_mult: int = int(battle_opts.get("enemy_hp_mult_pct", 100))
 	var boss_hp_mult: int = int(battle_opts.get("boss_hp_mult_pct", enemy_hp_mult))
@@ -1578,7 +1591,7 @@ func end_turn(discard_instance_ids: Array[int] = []) -> Dictionary:
 		"player_shield": state.player_shield,
 		"player_tile": state.player_tile,
 	})
-	_check_battle_end()
+	_check_battle_end(true)
 	if state.result != "ongoing":
 		return { "ok": true, "result": state.result }
 
@@ -2237,11 +2250,26 @@ func _matches_scope_filter(cdef: Dictionary, flt: String) -> bool:
 	return scope == flt
 
 
-func _check_battle_end() -> void:
+func _check_battle_end(after_eot: bool = false) -> void:
 	if state.player_hp <= 0:
 		state.player_hp = 0
 		state.result = "defeat"
 		state.phase = "defeat"
-	elif state.get_alive_enemies().is_empty():
+		return
+	if state.goal_type == "survive_turns":
+		if state.get_alive_enemies().is_empty() and not state.survive_cleared_notified:
+			state.survive_cleared_notified = true
+			state.logs.append("SURVIVE_ENEMIES_CLEARED turn=%d/%d" % [state.turn, state.goal_turns])
+			state.push_visual_event({
+				"type": "survive_cleared",
+				"turn": state.turn,
+				"goal_turns": state.goal_turns,
+				"message": "清理队已停，闸门仍在充能",
+			})
+		if state.goal_turns > 0 and ((after_eot and state.turn >= state.goal_turns) or state.turn > state.goal_turns):
+			state.result = "victory"
+			state.phase = "victory"
+		return
+	if state.get_alive_enemies().is_empty():
 		state.result = "victory"
 		state.phase = "victory"

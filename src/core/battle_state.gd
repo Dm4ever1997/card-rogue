@@ -10,6 +10,9 @@ var modules: Array[String] = []
 var turn: int = 0
 var phase: String = "init"
 var result: String = "ongoing"
+var goal_type: String = "defeat_all"
+var goal_turns: int = 0
+var survive_cleared_notified: bool = false
 var grid_width: int = 6
 var grid_height: int = 3
 var grid_size: int = 18
@@ -290,6 +293,8 @@ func compute_state_hash() -> String:
 		"turn": turn,
 		"phase": phase,
 		"result": result,
+		"goal_type": goal_type,
+		"goal_turns": goal_turns,
 		"player_hp": player_hp,
 		"player_shield": player_shield,
 		"player_dodge": player_dodge,

@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "battles": [
+    {
+      "id": "B01",
+      "name": "治安队核对组",
+      "area": "p2_homes",
+      "hotspot_id": "P2-04",
+      "optional": false,
+      "encounter_id": "z1_riot_pair",
+      "core_id": "furnace",
+      "seed": 39801,
+      "objective_label": "目标：击败治安队核对组",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "defeat_all", "turns": 0 },
+        "enemy_hp_mult_pct": 100,
+        "enemy_dmg_mult_pct": 100
+      },
+      "win_flag": "p2_battle1_won",
+      "reward_key": "B01",
+      "reward_cards": ["resonance", "insulation_tape", "backup_battery"],
+      "reward_modules": [],
+      "reward_clues": ["C04"],
+      "reward_shards": 0,
+      "reward_supplies": {},
+      "teaching_hints": [
+        { "id": "b01_play", "text": "点击/拖动手牌 → 选择一个目标" },
+        { "id": "b01_ep", "text": "EP 每回合恢复；打牌消耗 EP" },
+        { "id": "b01_shield", "text": "护盾会先抵消伤害" }
+      ]
+    },
+    {
+      "id": "B02",
+      "name": "黑市地头蛇",
+      "area": "p4_market",
+      "hotspot_id": "P4-06",
+      "optional": false,
+      "encounter_id": "z1_alley_ambush",
+      "core_id": "furnace",
+      "seed": 39802,
+      "objective_label": "目标：击退堵门地头蛇",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "defeat_all", "turns": 0 },
+        "enemy_hp_mult_pct": 100,
+        "enemy_dmg_mult_pct": 100
+      },
+      "win_flag": "p4_battle2_won",
+      "reward_key": "B02",
+      "reward_cards": ["battering_ram"],
+      "reward_modules": [],
+      "reward_clues": [],
+      "reward_shards": 0,
+      "reward_supplies": {},
+      "teaching_hints": [
+        { "id": "b02_elem", "text": "主元素决定同一张牌的附加效果；留意敌人弱/抗" },
+        { "id": "b02_shift", "text": "切换元素需要 EP" }
+      ]
+    },
+    {
+      "id": "B03",
+      "name": "船坞守卫机",
+      "area": "p5_dock",
+      "hotspot_id": "P5-07",
+      "optional": false,
+      "encounter_id": "z1_steam_elite",
+      "core_id": "furnace",
+      "seed": 39803,
+      "objective_label": "目标：击败船坞守卫机",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "defeat_all", "turns": 0 },
+        "enemy_hp_mult_pct": 100,
+        "enemy_dmg_mult_pct": 100
+      },
+      "win_flag": "p5_battle3_won",
+      "reward_key": "B03",
+      "reward_cards": ["igniter_fuse", "meltdown_form"],
+      "reward_modules": [],
+      "reward_clues": [],
+      "reward_shards": 0,
+      "reward_supplies": {},
+      "teaching_hints": [
+        { "id": "b03_pos", "text": "站位、撞墙/撞人会改变伤害；利用场景" }
+      ]
+    },
+    {
+      "id": "B04",
+      "name": "凡恩清道机群",
+      "area": "p6_launch",
+      "hotspot_id": "P6-03",
+      "optional": false,
+      "encounter_id": "z1_boss_sweeper",
+      "core_id": "furnace",
+      "seed": 39804,
+      "objective_label": "目标：撑过 8 回合",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "survive_turns", "turns": 8 },
+        "enemy_hp_mult_pct": 100,
+        "boss_hp_mult_pct": 100,
+        "enemy_dmg_mult_pct": 85
+      },
+      "win_flag": "p6_boss_won",
+      "reward_key": "B04",
+      "reward_cards": [],
+      "reward_modules": [],
+      "reward_clues": [],
+      "reward_shards": 0,
+      "reward_supplies": {},
+      "teaching_hints": [
+        { "id": "b04_survive", "text": "目标不是击败所有人：撑过 8 回合" },
+        { "id": "b04_protocol", "text": "先保命，再找机会" }
+      ]
+    },
+    {
+      "id": "O01",
+      "name": "失控搬运机",
+      "area": "p4_market",
+      "hotspot_id": "P4-10",
+      "optional": true,
+      "encounter_id": "p_o01_cargo",
+      "core_id": "furnace",
+      "seed": 39811,
+      "objective_label": "可选：清除失控搬运机",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "defeat_all", "turns": 0 },
+        "enemy_hp_mult_pct": 50,
+        "enemy_dmg_mult_pct": 70
+      },
+      "win_flag": "optional_o01_won",
+      "reward_key": "O01",
+      "reward_cards": [],
+      "reward_modules": [],
+      "reward_clues": [],
+      "reward_shards": 60,
+      "reward_supplies": { "oxygen": 1 },
+      "teaching_hints": []
+    },
+    {
+      "id": "O02",
+      "name": "废弃巡逻机",
+      "area": "p5_dock",
+      "hotspot_id": "P5-09",
+      "optional": true,
+      "encounter_id": "p_o02_patrol",
+      "core_id": "furnace",
+      "seed": 39812,
+      "objective_label": "可选：清除废弃巡逻机",
+      "battle_opts": {
+        "weather_pool_override": "prologue_calm",
+        "objective": { "type": "defeat_all", "turns": 0 },
+        "enemy_hp_mult_pct": 60,
+        "enemy_dmg_mult_pct": 75
+      },
+      "win_flag": "optional_o02_won",
+      "reward_key": "O02",
+      "reward_cards": [],
+      "reward_modules": [],
+      "reward_clues": [],
+      "reward_shards": 80,
+      "reward_supplies": { "fuel": 1 },
+      "teaching_hints": []
+    }
+  ]
+}

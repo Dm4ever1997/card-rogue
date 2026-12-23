@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "recipes": [
+    {
+      "id": "S01",
+      "title": "第七号载体",
+      "requires": ["C01", "C03", "C04"],
+      "result": "S01",
+      "result_text": "第七号载体 417：312 把东西留给了儿子；凡恩要把他活着回收。",
+      "question": "为什么是 417？",
+      "tutorial": true,
+      "slot_labels": ["工程", "载体", "凡恩"]
+    },
+    {
+      "id": "S02",
+      "title": "封闭天幕",
+      "requires": ["C06", "C11", "C12"],
+      "result": "S02",
+      "result_text": "夜城的天不是自然天空；它被封闭管理；上面有外频中继。",
+      "question": "天幕上面是谁？",
+      "tutorial": false,
+      "slot_labels": ["天幕", "名单", "观测环"]
+    },
+    {
+      "id": "S03",
+      "title": "312 与凡恩",
+      "requires": ["C07", "C08", "C10"],
+      "result": "S03",
+      "result_text": "312 在凡恩监督下负责逆熵工程；417 是第七号载体；核心是父亲刻意留下的。为什么偏偏是 417，仍未解开。",
+      "question": "父亲为什么这样做？",
+      "tutorial": false,
+      "slot_labels": ["人事", "载体", "留言"]
+    },
+    {
+      "id": "S04",
+      "title": "上行信号",
+      "requires": ["C02", "C05", "C09"],
+      "result": "S04",
+      "result_text": "夜城在按配额管理人口；被管理的信号正在向上传输；接收者不在城内。",
+      "question": "夜城是一个保留地吗？",
+      "tutorial": false,
+      "slot_labels": ["管线", "配额", "残响"]
+    }
+  ]
+}

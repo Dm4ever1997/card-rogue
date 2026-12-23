@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "default_hero_name": "江渡",
+  "default_guide_name": "苏未晞",
+  "default_guide_name_alt": "顾晚",
+  "start_area": "p1_pipe",
+  "start_spawn": "start",
+  "start_core": "furnace",
+  "start_modules": [],
+  "start_deck": [
+    { "card_id": "pulse", "mutations": [] },
+    { "card_id": "pulse", "mutations": [] },
+    { "card_id": "pulse", "mutations": [] },
+    { "card_id": "pulse", "mutations": [] },
+    { "card_id": "focus", "mutations": [] },
+    { "card_id": "hard_shell", "mutations": [] },
+    { "card_id": "hard_shell", "mutations": [] },
+    { "card_id": "hard_shell", "mutations": [] },
+    { "card_id": "backdraft", "mutations": [] },
+    { "card_id": "backdraft", "mutations": [] },
+    { "card_id": "phase_blink", "mutations": [] }
+  ],
+  "start_shards": 0,
+  "weather_pool_override": "prologue_calm",
+  "save_path": "user://prologue_save.json",
+  "battle_seeds": {
+    "B01": 39801,
+    "B02": 39802,
+    "B03": 39803,
+    "B04": 39804,
+    "O01": 39811,
+    "O02": 39812
+  },
+  "required_supplies": {
+    "oxygen": 2,
+    "fuel": 4,
+    "biomaterial": 1
+  },
+  "p4_wiring_solution": {
+    "lighting": "red",
+    "power": "yellow",
+    "access": "blue"
+  },
+  "p4_wiring_reward_shards": 20,
+  "p4_wiring_reward_key": "P4_WIRING",
+  "p5_terminal_password": "417",
+  "p5_terminal_reward_key": "P5_TERMINAL",
+  "p5_terminal_clues": ["C08", "C10"],
+  "p5_upgrade_module": "entropy_expander",
+  "p5_upgrade_reward_key": "P5_UPGRADE",
+  "b04_pre_supply_cards": [
+    "compressed_oxygen",
+    "compressed_oxygen",
+    "overload_coil",
+    "collapse_form"
+  ],
+  "b04_pre_supply_reward_key": "P6_PRE_SUPPLY",
+  "shop_items": [
+    {
+      "card_id": "vent_cannon",
+      "name": "泄压炮",
+      "price": 30
+    },
+    {
+      "card_id": "field_patch",
+      "name": "应急焊补",
+      "price": 30
+    },
+    {
+      "card_id": "coolant_shield",
+      "name": "冷却护罩",
+      "price": 40
+    },
+    {
+      "card_id": "entropy_capacitor",
+      "name": "余熵电容",
+      "price": 40
+    }
+  ]
+}

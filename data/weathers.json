@@ -237,6 +237,9 @@
       "heavy_gravity": 2,
       "aurora": 3,
       "cold_snap": 1
+    },
+    "prologue_calm": {
+      "calm": 12
     }
   }
 }
